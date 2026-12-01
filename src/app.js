@@ -174,47 +174,14 @@ function boton(texto, clase, onClick) {
 }
 
 /** Aplica un cambio de ajustes y dice cuántas apariciones dejaron de mostrarse. */
-function aplicarYContar(nuevos, palabra, accion) {
+function aplicarYContar(cambioLibro, nuevos, palabra, accion) {
   const antes = vista().activos.length;
-  cambiarAjustes(nuevos);
+  cambiarLibro(cambioLibro);
+  cambiarAjustes(nuevos(ajustes));
   const n = antes - vista().activos.length;
   setEstado(n
     ? `${accion}: ${n === 1 ? 'se ocultó 1 aparición' : `se ocultaron ${n} apariciones`} de «${palabra}» en el documento.`
     : `${accion}: «${palabra}».`);
-}
-
-/** Fragmento para buscar en el visor de PDF: sin palabras cortadas en los bordes. */
-function textoFragmento(h) {
-  const c = h.contexto;
-  let antes = c.antes;
-  let despues = c.despues;
-  if (antes.startsWith('…')) antes = antes.slice(1).replace(/^\S*\s/, '');
-  if (despues.endsWith('…')) despues = despues.slice(0, -1).replace(/\s\S*$/, '');
-  return (antes + c.palabra + despues).replace(/\s+/g, ' ').trim();
-}
-
-function copiarConSeleccion(texto) {
-  const area = document.createElement('textarea');
-  area.value = texto;
-  area.setAttribute('readonly', '');
-  area.style.position = 'fixed';
-  area.style.opacity = '0';
-  document.body.append(area);
-  area.select();
-  area.setSelectionRange(0, texto.length);
-  let ok = false;
-  try { ok = document.execCommand('copy'); } catch { ok = false; }
-  area.remove();
-  return ok;
-}
-
-async function copiarFragmento(h) {
-  const texto = textoFragmento(h);
-  let ok = false;
-  try { await navigator.clipboard.writeText(texto); ok = true; } catch { ok = copiarConSeleccion(texto); }
-  setEstado(ok
-    ? `Fragmento copiado: «${texto}». Pégalo en el buscador de tu visor de PDF.`
-    : `No se pudo copiar automáticamente. Fragmento: «${texto}»`);
 }
 
 function verEnPdf(h) {
@@ -223,10 +190,6 @@ function verEnPdf(h) {
   const i = lista.indexOf(h);
   visorOriginal.abrir(ultimo.pdf, lista, i < 0 ? 0 : i, ultimo.opcionesTexto)
     .catch((err) => setEstado('No se pudo mostrar el PDF: ' + err.message));
-}
-
-function compartirIgnorada(h) {
-  cambiarLibro((p) => pendienteIgnorar(p, { clave: claveHallazgo(h), palabra: h.palabra, tipo: h.tipo, motivo: h.motivo }));
 }
 
 const ETIQUETA_ALCANCE = { siempre: 'Siempre', documento: 'Este documento', libro: 'Compartida (libro)' };
@@ -239,32 +202,24 @@ function celdaAcciones(h) {
   const normal = () => {
     caja.replaceChildren(
       boton('Ver en el PDF', 'mini', () => verEnPdf(h)),
-      boton('Copiar fragmento', 'mini', () => copiarFragmento(h)),
     );
     if (h.tipo === 'ortografía') {
       const tieneMayusculas = h.palabra !== h.palabra.toLowerCase();
       caja.append(boton(tieneMayusculas ? '+ Diccionario (exacta)' : '+ Diccionario', 'mini',
-        () => {
-          cambiarLibro((p) => pendienteAgregarPalabra(p, h.palabra));
-          aplicarYContar(agregarPalabra(ajustes, h.palabra), h.palabra, 'Agregada al diccionario');
-        }));
+        () => aplicarYContar((p) => pendienteAgregarPalabra(p, h.palabra),
+          (aj) => agregarPalabra(aj, h.palabra), h.palabra, 'Agregada al diccionario')));
       if (tieneMayusculas) {
         caja.append(boton('+ Diccionario (may./min.)', 'mini',
-          () => {
-            cambiarLibro((p) => pendienteAgregarPalabra(p, h.palabra.toLowerCase()));
-            aplicarYContar(agregarPalabra(ajustes, h.palabra, { sinMayusculas: true }), h.palabra.toLowerCase(),
-              'Agregada al diccionario sin distinguir mayúsculas');
-          }));
+          () => aplicarYContar((p) => pendienteAgregarPalabra(p, h.palabra.toLowerCase()),
+            (aj) => agregarPalabra(aj, h.palabra, { sinMayusculas: true }), h.palabra.toLowerCase(),
+            'Agregada al diccionario sin distinguir mayúsculas')));
       }
+    } else {
+      // Gramática: no se puede agregar al diccionario; se ignora en este libro (lista compartida).
+      caja.append(boton('Ignorar en este libro', 'mini', () => aplicarYContar(
+        (p) => pendienteIgnorar(p, { clave: claveHallazgo(h), palabra: h.palabra, tipo: h.tipo, motivo: h.motivo }),
+        (aj) => ignorar(aj, h, 'documento', ultimo.docId, ultimo.archivo), h.palabra, 'Ignorada en este libro')));
     }
-    caja.append(boton('Ignorar', 'mini', elegir));
-  };
-  const elegir = () => {
-    caja.replaceChildren(
-      boton('Solo en este documento', 'mini', () => { compartirIgnorada(h); aplicarYContar(ignorar(ajustes, h, 'documento', ultimo.docId, ultimo.archivo), h.palabra, 'Ignorada en este documento'); }),
-      boton('Siempre', 'mini', () => { compartirIgnorada(h); aplicarYContar(ignorar(ajustes, h, 'siempre', ultimo.docId, ultimo.archivo), h.palabra, 'Ignorada siempre'); }),
-      boton('Cancelar', 'mini sutil', normal),
-    );
   };
   normal();
   return td;

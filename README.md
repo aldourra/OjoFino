@@ -69,7 +69,6 @@ npm run sw              # actualiza la lista de archivos del modo sin conexión 
   del texto puede variar; párrafo y columna no se pueden saber con certeza).
 - **Ver en el PDF**: abre el documento original en esa página con la palabra resaltada,
   con ◀ ▶ (o flechas del teclado) para saltar al hallazgo anterior o siguiente.
-- **Copiar fragmento**: copia la frase alrededor para pegarla en el buscador de tu visor de PDF.
 
 ## Listas compartidas por libro (v1.2)
 
@@ -105,6 +104,9 @@ Columna **Motor**, en pantalla y en el informe:
 - Incrusta la fuente Liberation Sans para que se vea igual en cualquier visor.
 
 ## Diccionario personal e ignoradas
+
+- Desde la v1.2: en errores de **ortografía** solo están los botones de diccionario; en los de **gramática**,
+  **Ignorar en este libro** (va a la lista compartida del libro). Las ignoradas anteriores siguen valiendo.
 
 - **+ Diccionario** (ortografía): la palabra pasa a considerarse correcta en todo el documento. Si la palabra
   tiene mayúsculas hay dos botones: **(exacta)** la guarda tal cual ("iPad" solo acepta "iPad" e "IPAD") y
