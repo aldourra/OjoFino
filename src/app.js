@@ -17,6 +17,7 @@ import {
 } from './compartir.js';
 import { crearPanelAjustes } from './panel.js';
 import { iniciarModoSinConexion } from './actualizacion.js';
+import { VERSION_APP } from './version.js';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
 
@@ -30,6 +31,7 @@ const seccionIgnoradas = $('#ignoradas');
 const tablaIgnoradas = $('#tabla-ignoradas tbody');
 
 function setEstado(texto) { estado.textContent = texto; }
+$('#version-app').textContent = `v${VERSION_APP}`;
 
 // ---------------------------------------------------------------------------
 // Ajustes (diccionario personal, ignoradas, reglas). Se guardan en este dispositivo.
@@ -385,7 +387,7 @@ entrada.addEventListener('change', async () => {
       setEstado(`Revisando página ${n} de ${tot}${ltActivo ? ' (con LanguageTool)' : ''}…`);
       const normal = normalizePageText(texto);
       const [local, lt] = await Promise.all([
-        llamar({ tipo: 'pagina', pagina: n, texto: normal }),
+        llamar({ tipo: 'pagina', pagina: n, texto: normal, capitulares: opcionesTexto.capitulares }),
         ltActivo
           ? revisarConLT(servidor, normal, n).catch((err) => { ltActivo = false; ltError = err.message || String(err); return null; })
           : null,

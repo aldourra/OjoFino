@@ -44,7 +44,7 @@ const checker = createChecker(nspell(leer('../dict/es_CL.aff').toString(), leer(
 for (const capitulares of [true, false]) {
   let texto = '';
   await extractPages(pdfjs, bytes.slice(), async (_, t) => { texto = t; }, { capitulares });
-  const hallazgos = checker.checkPage(normalizePageText(texto), 1).map((h) => h.palabra);
+  const hallazgos = checker.checkPage(normalizePageText(texto), 1, { capitulares }).map((h) => h.palabra);
   if (capitulares) {
     ok(/Ñuble, tierra/.test(texto), `PDF: une la capitular (obtenido ${JSON.stringify(texto.slice(0, 30))})`);
     ok(!hallazgos.includes('uble'), `PDF: «uble» ya no se marca (hallazgos: ${hallazgos})`);
@@ -52,6 +52,16 @@ for (const capitulares of [true, false]) {
     ok(hallazgos.includes('uble'), 'PDF: sin la regla, «uble» se marca como antes');
   }
 }
+
+// Método por texto: la capitular es imagen o viene en otro orden
+const marcadas = (t, op) => checker.checkPage(t, 1, op).map((h) => h.palabra);
+ok(!marcadas('Capítulo 1\nuble, tierra verde,\nel edén').includes('uble'), 'capitular como imagen tras un título: no marca «uble»');
+ok(!marcadas('uble, tierra verde,\nel edén').includes('uble'), 'inicio de página: no marca «uble»');
+ok(!marcadas('Fin del capítulo.\n\nuble, tierra').includes('uble'), 'tras línea vacía: no marca «uble»');
+ok(!marcadas('Ñ uble, tierra').includes('uble'), 'mayúscula suelta antes en la misma línea');
+ok(marcadas('Ayer fuimos a la casa de mi tía en el campo y ya no\nabía nadie en el lugar').includes('abía'), 'línea que continúa la anterior: «abía» sí se marca');
+ok(marcadas('uble, tierra', { capitulares: false }).includes('uble'), 'desactivada: «uble» se marca');
+ok(marcadas('Capítulo 1\nxqzt tierra').includes('xqzt'), 'sin palabra válida con mayúscula delante: se marca');
 
 console.log(fallas ? `${fallas} de ${n} pruebas fallaron` : `OK: ${n} pruebas de capitular correctas`);
 process.exit(fallas ? 1 : 0);

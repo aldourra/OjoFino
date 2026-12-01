@@ -33,7 +33,7 @@ self.onmessage = async (e) => {
       checker = createChecker(speller); // limpia la caché de resultados
       self.postMessage({ tipo: 'ok', id });
     } else if (tipo === 'pagina') {
-      const hallazgos = checker.checkPage(e.data.texto, e.data.pagina);
+      const hallazgos = checker.checkPage(e.data.texto, e.data.pagina, { capitulares: e.data.capitulares !== false });
       self.postMessage({ tipo: 'resultado', id, pagina: e.data.pagina, hallazgos });
     }
   } catch (err) {

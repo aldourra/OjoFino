@@ -121,3 +121,5 @@ td.motor.distinto { color: #b0662f; }
 /* Lista compartida del libro */
 .compartido { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin: 0 0 1rem; padding: .6rem .8rem; border: 1px solid var(--borde); border-radius: .6rem; color: var(--suave); font-size: .9rem; }
 .compartido[hidden] { display: none; }
+
+.version-app { font-size: .9rem; font-weight: 500; color: var(--suave); }

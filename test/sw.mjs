@@ -10,5 +10,9 @@ for (const f of ['./', 'index.html', 'src/app.js', 'src/worker.js', 'vendor/pdfj
   if (!lista.includes(f)) fallas.push(`archivo esencial sin guardar: ${f}`);
 }
 if (/const VERSION = 'dev'/.test(sw)) fallas.push('sw.js sin versión: ejecuta npm run sw');
+if (!/cache: 'reload'/.test(sw)) fallas.push("sw.js debe instalar con cache: 'reload' (evita archivos viejos de la caché HTTP)");
+const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+const vApp = /VERSION_APP = '([^']+)'/.exec(fs.readFileSync(new URL('../src/version.js', import.meta.url), 'utf8'))?.[1];
+if (vApp !== pkg.version) fallas.push(`src/version.js (${vApp}) no coincide con package.json (${pkg.version})`);
 console.log(fallas.length ? 'FALLA\n  ' + fallas.join('\n  ') : `OK: service worker con ${lista.length} archivos`);
 process.exit(fallas.length ? 1 : 0);

@@ -1,6 +1,6 @@
 // Service worker de OjoFino: guarda la app para que funcione sin internet.
 // VERSION y ARCHIVOS los genera tools/generar-sw.mjs (no editar a mano).
-const VERSION = '25414388fa57';
+const VERSION = 'f3dfb66c60a0';
 const ARCHIVOS = [
   './',
   'dict/es_CL.aff',
@@ -23,6 +23,7 @@ const ARCHIVOS = [
   'src/pdftext.js',
   'src/report.js',
   'src/ubicar.js',
+  'src/version.js',
   'src/viewer.js',
   'src/worker.js',
   'styles.css',
@@ -37,7 +38,9 @@ const CACHE = `ojofino-${VERSION}`;
 
 self.addEventListener('install', (e) => {
   // No se activa solo: la app pregunta antes de actualizar (ver src/actualizacion.js).
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARCHIVOS)));
+  // cache: 'reload' evita guardar copias viejas desde la caché HTTP del navegador
+  // (GitHub Pages las guarda 10 minutos): sin esto una versión nueva podía quedar con archivos antiguos.
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARCHIVOS.map((f) => new Request(f, { cache: 'reload' })))));
 });
 
 self.addEventListener('activate', (e) => {

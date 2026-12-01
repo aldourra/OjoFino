@@ -93,6 +93,34 @@ function maskSkipped(text) {
   return text.replace(SKIP_RE, (m) => ' '.repeat(m.length));
 }
 
+const MAYUSCULAS = 'ABCDEFGHIJKLMNÑOPQRSTUVWXYZÁÉÍÓÚ';
+
+/**
+ * ¿La palabra es el resto de una palabra cuya primera letra es una capitular grande que el
+ * PDF entrega aparte (o como imagen)? Ej.: "uble" tras una "Ñ" decorativa.
+ * - Si justo antes hay una mayúscula suelta ("Ñ uble", "Ñ\nuble"), basta con que la unión exista.
+ * - Si no, la palabra debe empezar en minúscula al comienzo de un párrafo (inicio de página, tras
+ *   una línea vacía o tras una línea que termina en punto, dos puntos, número o es corta (menos de 30 letras), como un
+ *   título) y alguna mayúscula delante debe formar una palabra válida.
+ * Una línea que solo continúa la anterior (termina en letra o coma) no cuenta: así no se ocultan
+ * errores reales al comienzo de una línea cualquiera.
+ */
+export function restoDeCapitular(texto, inicio, palabra, esCorrecta) {
+  if (!/^\p{Ll}/u.test(palabra)) return false;
+  const antes = texto.slice(0, inicio);
+  const suelta = /(?:^|[\s])(\p{Lu})[ \t]*\n?[ \t]*$/u.exec(antes);
+  if (suelta) return esCorrecta(suelta[1] + palabra);
+  // Comienzo de la línea (se aceptan signos de apertura delante).
+  const linea = /(^|\n)[«“"'¿¡(—\- \t]*$/u.exec(antes);
+  if (!linea) return false;
+  const previo = antes.slice(0, linea.index);
+  const ultimaLinea = previo.split('\n').pop() ?? '';
+  const inicioParrafo = linea[1] === '' || ultimaLinea.trim() === ''
+    || /[.:;!?»”)\d]\s*$/u.test(ultimaLinea) || ultimaLinea.trim().length < 30;
+  if (!inicioParrafo) return false;
+  return [...MAYUSCULAS].some((L) => esCorrecta(L + palabra));
+}
+
 /**
  * Crea un revisor a partir de una instancia de nspell.
  * opciones.ignorarMayusculas: omite siglas en mayúsculas (OKE, ONT, TMF).
@@ -122,12 +150,15 @@ export function createChecker(speller, opciones = {}) {
   }
 
   /** Revisa el texto de una página. Devuelve una lista de hallazgos ordenada por posición. */
-  function checkPage(rawText, pagina) {
+  function checkPage(rawText, pagina, { capitulares = true } = {}) {
     const text = normalizePageText(rawText);
     const masked = maskSkipped(text);
     const hallazgos = [];
     if (gramatica) {
       for (const g of revisarGramatica(masked, reglasDesactivadas)) {
+        // "Debe ir en mayúscula" sobre el resto de una capitular ("uble" de "Ñuble") no es error.
+        if (capitulares && g.regla === 'mayuscula'
+          && restoDeCapitular(masked, g.start, masked.slice(g.start, g.end), isCorrect)) continue;
         hallazgos.push({
           pagina,
           tipo: g.confianza === 'posible' ? 'gramática (posible)' : 'gramática',
@@ -147,6 +178,7 @@ export function createChecker(speller, opciones = {}) {
       if (word.length < 2) continue;
       if (ignorarMayusculas && word.length > 1 && word === word.toUpperCase()) continue;
       if (isCorrect(word)) continue;
+      if (capitulares && restoDeCapitular(masked, m.index, word, isCorrect)) continue;
       const ctx = contextAround(text, m.index, m.index + word.length);
       hallazgos.push({
         pagina,

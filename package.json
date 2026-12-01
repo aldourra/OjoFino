@@ -1,6 +1,6 @@
 {
   "name": "ojofino",
-  "version": "1.2.0",
+  "version": "1.2.2",
   "private": true,
   "license": "MIT",
   "description": "Revisor de ortografía y gramática para PDF en español de Chile, local y sin IA",
