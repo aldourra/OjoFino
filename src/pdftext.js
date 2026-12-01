@@ -4,6 +4,15 @@
  * Convierte el contenido de texto de pdf.js en una cadena con saltos de línea.
  */
 export function textContentToString(content) {
+  return textoYSegmentos(content).texto;
+}
+
+/**
+ * Igual que textContentToString, pero además devuelve qué fragmento de pdf.js produjo
+ * cada tramo del texto: [{ desde, hasta, item }]. Sirve para marcar una palabra en la página.
+ */
+export function textoYSegmentos(content) {
+  const segmentos = [];
   // Decide si hay espacio entre dos fragmentos según su distancia real en la
   // página: muchos PDF parten palabras o separan la puntuación en fragmentos
   // distintos, y agregar siempre un espacio crearía errores falsos.
@@ -26,12 +35,40 @@ export function textContentToString(content) {
         if (hueco > alto * 0.15 && !out.endsWith(' ') && !item.str.startsWith(' ')) out += ' ';
       }
     }
+    segmentos.push({ desde: out.length, hasta: out.length + item.str.length, item });
     out += item.str;
     finDeLinea = !!item.hasEOL;
     if (finDeLinea) out += '\n';
     prev = item;
   }
-  return out;
+  return { texto: out, segmentos };
+}
+
+/**
+ * Rectángulos (en unidades de la página PDF) que cubren el tramo [desde, hasta) del texto
+ * extraído. La posición dentro de un fragmento se estima con `medir` (ancho relativo del
+ * texto; por omisión, número de caracteres), así que el resaltado es aproximado.
+ */
+export function rectangulosDe(segmentos, desde, hasta, medir = (t) => t.length) {
+  const rects = [];
+  for (const { desde: d, hasta: h, item } of segmentos) {
+    if (h <= desde || d >= hasta || !item.str.length) continue;
+    const ini = Math.max(d, desde) - d;
+    const fin = Math.min(h, hasta) - d;
+    const [, , c, dd, e, f] = item.transform;
+    const alto = item.height || Math.hypot(c, dd) || 10;
+    const ancho = item.width || alto * 0.5 * item.str.length;
+    const total = medir(item.str) || item.str.length;
+    const x0 = (ancho * medir(item.str.slice(0, ini))) / total;
+    const x1 = (ancho * medir(item.str.slice(0, fin))) / total;
+    rects.push({
+      x: e + x0,
+      y: f - alto * 0.25,
+      w: Math.max(x1 - x0, alto * 0.3),
+      h: alto * 1.25,
+    });
+  }
+  return rects;
 }
 
 /**

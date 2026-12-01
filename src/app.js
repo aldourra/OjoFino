@@ -1,9 +1,12 @@
 import * as pdfjsLib from '../vendor/pdfjs/pdf.min.mjs';
 import { extractPages } from './pdftext.js';
-import { normalizePageText } from './checker.js';
+import { normalizePageText, asignarLineas } from './checker.js';
 import { revisarConLT, unirHallazgos } from './languagetool.js';
 import { jsPDF, autoTable } from '../vendor/jspdf/jspdf.mjs';
-import { crearInforme, nombreInforme, aBase64, etiquetaTipo } from './report.js';
+import {
+  crearInforme, nombreInforme, aBase64, etiquetaTipo, etiquetaMotor, etiquetaUbicacion, textoSugerencias,
+} from './report.js';
+import { crearVisorOriginal } from './ubicar.js';
 import { crearVisor, guardarArchivo } from './viewer.js';
 import {
   cargarAjustes, guardarAjustes, filtrar, ignorar, restaurar, agregarPalabra,
@@ -63,7 +66,7 @@ worker.onmessage = (e) => {
 
 // ---------------------------------------------------------------------------
 // Último resultado: vive solo en memoria mientras la app está abierta.
-let ultimo = null; // { archivo, docId, fecha, paginas, motores, hallazgos }
+let ultimo = null; // { archivo, docId, fecha, paginas, motores, hallazgos, pdf }
 
 function vista() {
   return ultimo ? filtrar(ajustes, ultimo.hallazgos, ultimo.docId) : { activos: [], ignorados: [] };
@@ -78,22 +81,84 @@ function boton(texto, clase, onClick) {
   return b;
 }
 
+/** Aplica un cambio de ajustes y dice cuántas apariciones dejaron de mostrarse. */
+function aplicarYContar(nuevos, palabra, accion) {
+  const antes = vista().activos.length;
+  cambiarAjustes(nuevos);
+  const n = antes - vista().activos.length;
+  setEstado(n
+    ? `${accion}: ${n === 1 ? 'se ocultó 1 aparición' : `se ocultaron ${n} apariciones`} de «${palabra}» en el documento.`
+    : `${accion}: «${palabra}».`);
+}
+
+/** Fragmento para buscar en el visor de PDF: sin palabras cortadas en los bordes. */
+function textoFragmento(h) {
+  const c = h.contexto;
+  let antes = c.antes;
+  let despues = c.despues;
+  if (antes.startsWith('…')) antes = antes.slice(1).replace(/^\S*\s/, '');
+  if (despues.endsWith('…')) despues = despues.slice(0, -1).replace(/\s\S*$/, '');
+  return (antes + c.palabra + despues).replace(/\s+/g, ' ').trim();
+}
+
+function copiarConSeleccion(texto) {
+  const area = document.createElement('textarea');
+  area.value = texto;
+  area.setAttribute('readonly', '');
+  area.style.position = 'fixed';
+  area.style.opacity = '0';
+  document.body.append(area);
+  area.select();
+  area.setSelectionRange(0, texto.length);
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { ok = false; }
+  area.remove();
+  return ok;
+}
+
+async function copiarFragmento(h) {
+  const texto = textoFragmento(h);
+  let ok = false;
+  try { await navigator.clipboard.writeText(texto); ok = true; } catch { ok = copiarConSeleccion(texto); }
+  setEstado(ok
+    ? `Fragmento copiado: «${texto}». Pégalo en el buscador de tu visor de PDF.`
+    : `No se pudo copiar automáticamente. Fragmento: «${texto}»`);
+}
+
+function verEnPdf(h) {
+  if (!ultimo || !ultimo.pdf) return;
+  const lista = vista().activos;
+  const i = lista.indexOf(h);
+  visorOriginal.abrir(ultimo.pdf, lista, i < 0 ? 0 : i)
+    .catch((err) => setEstado('No se pudo mostrar el PDF: ' + err.message));
+}
+
 function celdaAcciones(h) {
   const td = document.createElement('td');
   const caja = document.createElement('div');
   caja.className = 'acciones-fila';
   td.append(caja);
   const normal = () => {
-    caja.replaceChildren();
+    caja.replaceChildren(
+      boton('Ver en el PDF', 'mini', () => verEnPdf(h)),
+      boton('Copiar fragmento', 'mini', () => copiarFragmento(h)),
+    );
     if (h.tipo === 'ortografía') {
-      caja.append(boton('+ Diccionario', 'mini', () => cambiarAjustes(agregarPalabra(ajustes, h.palabra))));
+      const tieneMayusculas = h.palabra !== h.palabra.toLowerCase();
+      caja.append(boton(tieneMayusculas ? '+ Diccionario (exacta)' : '+ Diccionario', 'mini',
+        () => aplicarYContar(agregarPalabra(ajustes, h.palabra), h.palabra, 'Agregada al diccionario')));
+      if (tieneMayusculas) {
+        caja.append(boton('+ Diccionario (may./min.)', 'mini',
+          () => aplicarYContar(agregarPalabra(ajustes, h.palabra, { sinMayusculas: true }), h.palabra.toLowerCase(),
+            'Agregada al diccionario sin distinguir mayúsculas')));
+      }
     }
     caja.append(boton('Ignorar', 'mini', elegir));
   };
   const elegir = () => {
     caja.replaceChildren(
-      boton('Solo en este documento', 'mini', () => cambiarAjustes(ignorar(ajustes, h, 'documento', ultimo.docId, ultimo.archivo))),
-      boton('Siempre', 'mini', () => cambiarAjustes(ignorar(ajustes, h, 'siempre', ultimo.docId, ultimo.archivo))),
+      boton('Solo en este documento', 'mini', () => aplicarYContar(ignorar(ajustes, h, 'documento', ultimo.docId, ultimo.archivo), h.palabra, 'Ignorada en este documento')),
+      boton('Siempre', 'mini', () => aplicarYContar(ignorar(ajustes, h, 'siempre', ultimo.docId, ultimo.archivo), h.palabra, 'Ignorada siempre')),
       boton('Cancelar', 'mini sutil', normal),
     );
   };
@@ -103,10 +168,11 @@ function celdaAcciones(h) {
 
 function fila(h) {
   const tr = document.createElement('tr');
-  const celdas = [String(h.pagina), h.palabra, etiquetaTipo(h), h.motivo, null, h.sugerencias.length ? h.sugerencias.join(', ') : '—'];
+  const celdas = [etiquetaUbicacion(h), h.palabra, etiquetaTipo(h), etiquetaMotor(h), h.motivo, null, textoSugerencias(h)];
   celdas.forEach((c, i) => {
     const td = document.createElement('td');
-    if (i === 4) {
+    if (i === 3) td.className = 'motor ' + claseMotor(h);
+    if (i === 5) {
       td.append(h.contexto.antes);
       const mark = document.createElement('mark');
       mark.textContent = h.contexto.palabra;
@@ -120,9 +186,15 @@ function fila(h) {
   return tr;
 }
 
+function claseMotor(h) {
+  const e = etiquetaMotor(h);
+  if (e.startsWith('Ambos')) return h.coinciden ? 'ambos' : 'distinto';
+  return e === 'LanguageTool' ? 'lt' : 'local';
+}
+
 function filaIgnorada(h) {
   const tr = document.createElement('tr');
-  for (const c of [String(h.pagina), h.palabra, etiquetaTipo(h), h.motivo, h.alcance === 'siempre' ? 'Siempre' : 'Este documento']) {
+  for (const c of [etiquetaUbicacion(h), h.palabra, etiquetaTipo(h), h.motivo, h.alcance === 'siempre' ? 'Siempre' : 'Este documento']) {
     const td = document.createElement('td');
     td.textContent = c;
     tr.append(td);
@@ -168,6 +240,7 @@ async function guardarInforme() {
 }
 
 const visor = crearVisor(pdfjsLib, { onGuardar: guardarInforme });
+const visorOriginal = crearVisorOriginal(pdfjsLib);
 $('#ver-informe').addEventListener('click', () => {
   if (ultimo) visor.abrir(bytesInforme()).catch((err) => setEstado('No se pudo mostrar el informe: ' + err.message));
 });
@@ -224,6 +297,8 @@ entrada.addEventListener('change', async () => {
   try {
     const data = new Uint8Array(await file.arrayBuffer());
     const docId = await idDocumento(data, file);
+    // Copia en memoria para "Ver en el PDF" (pdf.js se queda con el búfer original).
+    const copiaPdf = data.slice();
     // LanguageTool (opcional): si falla una vez, se sigue solo con el motor local.
     const servidor = ajustes.servidorLT;
     let ltActivo = Boolean(servidor);
@@ -240,7 +315,10 @@ entrada.addEventListener('change', async () => {
           : null,
       ]);
       if (lt) { ltPaginas++; ltVersion = lt.version || ltVersion; }
-      todos.push(...(lt ? unirHallazgos(local.hallazgos, lt.hallazgos) : local.hallazgos));
+      const dePagina = lt
+        ? unirHallazgos(local.hallazgos, lt.hallazgos)
+        : local.hallazgos.map((h) => ({ ...h, motores: ['local'], sinLT: Boolean(servidor) }));
+      todos.push(...asignarLineas(dePagina, texto));
     });
     const seg = ((performance.now() - t0) / 1000).toFixed(1);
     const motores = ['local'];
@@ -249,7 +327,7 @@ entrada.addEventListener('change', async () => {
       else if (ltPaginas > 0) motores.push(`LanguageTool (solo ${ltPaginas} de ${paginas} páginas)`);
       else motores.push('LanguageTool no disponible');
     }
-    ultimo = { archivo: file.name, docId, fecha: new Date(), paginas, motores, hallazgos: todos };
+    ultimo = { archivo: file.name, docId, fecha: new Date(), paginas, motores, hallazgos: todos, pdf: copiaPdf };
     render();
     acciones.hidden = false;
     setEstado(`Listo: ${paginas} páginas en ${seg} s. Motor: ${motores.join(' + ')}.` + (ltError ? ` ${ltError}` : ''));

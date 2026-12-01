@@ -1,6 +1,6 @@
 // Service worker de OjoFino: guarda la app para que funcione sin internet.
 // VERSION y ARCHIVOS los genera tools/generar-sw.mjs (no editar a mano).
-const VERSION = '678adee4caa2';
+const VERSION = '6c15f2a3f7a9';
 const ARCHIVOS = [
   './',
   'dict/es_CL.aff',
@@ -21,6 +21,7 @@ const ARCHIVOS = [
   'src/panel.js',
   'src/pdftext.js',
   'src/report.js',
+  'src/ubicar.js',
   'src/viewer.js',
   'src/worker.js',
   'styles.css',

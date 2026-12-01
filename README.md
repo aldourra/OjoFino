@@ -4,7 +4,7 @@ Revisor de ortografía y gramática para PDF en español de Chile.
 Funciona en local (iPad/Mac), sin IA y sin enviar documentos a la nube.
 Entrega un informe en PDF con la página, la palabra y el motivo de cada error, sin corregir el original.
 
-Estado: **versión 1.0** — las 6 fases del plan están completas. Funciona sin internet y se instala en el iPad.
+Estado: **versión 1.1** — las 6 fases del plan están completas, más ubicación de hallazgos y etiqueta de motor. Funciona sin internet y se instala en el iPad.
 
 - Publicada en <https://aldourra.github.io/OjoFino/>
 - Publicar cambios: `docs/publicar.md`
@@ -40,6 +40,7 @@ npm run sw              # actualiza la lista de archivos del modo sin conexión 
 | `src/grammar.js` | Reglas de gramática locales |
 | `src/report.js` | Informe PDF (jsPDF + AutoTable) |
 | `src/viewer.js` | Visor del informe dentro de la app y guardado/compartir |
+| `src/ubicar.js` | "Ver en el PDF": página original con la palabra resaltada |
 | `src/ajustes.js` | Diccionario personal, ignoradas, reglas, respaldo (sin DOM) |
 | `src/panel.js` | Panel "Mis ajustes" |
 | `src/languagetool.js` | Cliente del servidor LanguageTool propio (opcional) |
@@ -60,6 +61,23 @@ npm run sw              # actualiza la lista de archivos del modo sin conexión 
 - Omite siglas en mayúsculas (OKE, ONT, TMF).
 - Las sugerencias son solo referencia; nunca se modifica el PDF.
 
+## Ubicar cada hallazgo (v1.1)
+
+- **Pág. / línea**: página y línea aproximada dentro de ella (en PDF a varias columnas el orden
+  del texto puede variar; párrafo y columna no se pueden saber con certeza).
+- **Ver en el PDF**: abre el documento original en esa página con la palabra resaltada,
+  con ◀ ▶ (o flechas del teclado) para saltar al hallazgo anterior o siguiente.
+- **Copiar fragmento**: copia la frase alrededor para pegarla en el buscador de tu visor de PDF.
+
+## Motor que detectó cada hallazgo (v1.1)
+
+Columna **Motor**, en pantalla y en el informe:
+- **Local**: solo el motor simple (diccionario + reglas). "Local (LanguageTool no revisó)" si
+  LanguageTool estaba configurado pero no revisó esa página.
+- **LanguageTool**: solo el motor completo.
+- **Ambos (coinciden)**: los dos marcaron lo mismo con alguna sugerencia en común.
+- **Ambos (sugieren distinto)**: se muestra también la sugerencia de LanguageTool.
+
 ## Informe
 
 - **Ver informe**: lo genera en memoria y lo muestra dentro de la app (pdf.js), con zoom. No guarda nada.
@@ -69,10 +87,14 @@ npm run sw              # actualiza la lista de archivos del modo sin conexión 
 
 ## Diccionario personal e ignoradas
 
-- **+ Diccionario** (ortografía): la palabra pasa a considerarse correcta. Una entrada en minúsculas
-  también acepta mayúscula inicial o todo en mayúsculas; una con mayúsculas ("iPad") solo se acepta tal cual.
+- **+ Diccionario** (ortografía): la palabra pasa a considerarse correcta en todo el documento. Si la palabra
+  tiene mayúsculas hay dos botones: **(exacta)** la guarda tal cual ("iPad" solo acepta "iPad" e "IPAD") y
+  **(may./min.)** la guarda en minúsculas y acepta cualquier combinación. Una entrada en minúsculas siempre
+  acepta cualquier combinación de mayúsculas.
 - **Ignorar → Solo en este documento**: oculta esa alarma en ese PDF (reconocido por una huella SHA-256
   de su contenido, calculada en el dispositivo; sirve aunque cambie de nombre).
+- Ignorar no distingue mayúsculas: ignorar "Kubernetes" oculta también "kubernetes" y "KUBERNETES",
+  en todas las páginas. La app avisa cuántas apariciones se ocultaron.
 - **Ignorar → Siempre**: oculta esa alarma en cualquier PDF. Ortografía: la palabra. Gramática: la regla
   para ese texto.
 - Lo ignorado queda en la sección plegada **Ignoradas** (pantalla e informe), con **Restaurar**.

@@ -98,3 +98,22 @@ button.mini.sutil { color: var(--suave); border-color: var(--borde); }
 }
 .aviso-version[hidden] { display: none; }
 header { padding-top: max(1rem, env(safe-area-inset-top)); }
+
+/* Motor que detectó el hallazgo */
+td.motor { white-space: nowrap; font-size: .85rem; font-weight: 600; }
+td.motor.local { color: var(--suave); }
+td.motor.lt { color: #2f6fb0; }
+td.motor.ambos { color: var(--acento); }
+td.motor.distinto { color: #b0662f; }
+
+/* Ver en el PDF */
+.visor-detalle { padding: .45rem .9rem; background: #262624; color: #ececea; font-size: .9rem; }
+.visor-detalle .visor-aviso { margin: .3rem 0 0; color: #f6d77a; }
+.visor-hoja { position: relative; margin: 0 auto 12px; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
+.visor-paginas .visor-hoja canvas { display: block; margin: 0; box-shadow: none; }
+.visor-marca {
+  position: absolute; border-radius: 3px; pointer-events: none;
+  background: rgba(246, 215, 122, .45); box-shadow: 0 0 0 2px #e0a800;
+  animation: latido 1.2s ease-in-out 2;
+}
+@keyframes latido { 50% { box-shadow: 0 0 0 5px rgba(224, 168, 0, .6); } }

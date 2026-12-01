@@ -92,19 +92,41 @@ export function convertirRespuesta(datos, textoNormalizado, pagina) {
   return out;
 }
 
+const bajo = (t) => String(t).toLowerCase();
+
+/** ¿Los dos motores marcaron exactamente lo mismo y sugieren algo en común? */
+function coinciden(a, b) {
+  if (a.inicio !== b.inicio || a.fin !== b.fin) return false;
+  const sa = (a.sugerencias || []).map(bajo);
+  const sb = (b.sugerencias || []).map(bajo);
+  if (!sa.length && !sb.length) return true;
+  return sa.some((s) => sb.includes(s));
+}
+
 /**
- * Une los hallazgos locales con los de LanguageTool sin repetir:
- * se descarta el de LanguageTool si se solapa con uno local de ortografía siendo
- * también de ortografía, o si empieza en la misma posición que uno local.
+ * Une los hallazgos locales con los de LanguageTool sin repetir. Un hallazgo de
+ * LanguageTool que se solapa con uno local de ortografía (siendo también de ortografía),
+ * o que empieza en la misma posición que uno local, no se agrega aparte: el local queda
+ * marcado como detectado por ambos motores (`motores`), con `coinciden` y lo que dijo
+ * LanguageTool (`lt`).
  */
 export function unirHallazgos(locales, deLT) {
-  const extra = deLT.filter((lt) => !locales.some((l) => {
-    const solapa = lt.inicio < l.fin && l.inicio < lt.fin;
-    if (!solapa) return false;
-    if (lt.tipo === 'ortografía' && l.tipo === 'ortografía') return true;
-    return lt.inicio === l.inicio;
-  }));
-  return [...locales, ...extra].sort((a, b) => a.inicio - b.inicio || (a.motor ? 1 : -1));
+  const salida = locales.map((l) => ({ ...l, motores: ['local'] }));
+  const extra = [];
+  for (const lt of deLT) {
+    const par = salida.find((l) => {
+      const solapa = lt.inicio < l.fin && l.inicio < lt.fin;
+      if (!solapa) return false;
+      if (lt.tipo === 'ortografía' && l.tipo === 'ortografía') return true;
+      return lt.inicio === l.inicio;
+    });
+    if (!par) { extra.push({ ...lt, motores: ['LanguageTool'] }); continue; }
+    if (par.lt) continue; // ya emparejado con otro de LanguageTool
+    par.motores = ['local', 'LanguageTool'];
+    par.coinciden = coinciden(par, lt);
+    par.lt = { motivo: lt.motivo, sugerencias: lt.sugerencias };
+  }
+  return [...salida, ...extra].sort((a, b) => a.inicio - b.inicio || (a.motor === 'LanguageTool' ? 1 : -1));
 }
 
 export async function revisarConLT(servidor, textoNormalizado, pagina, fetchFn = fetch, timeoutMs = TIMEOUT_MS) {

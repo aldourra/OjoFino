@@ -3,6 +3,7 @@ import fs from 'fs';
 import nspell from '../vendor/nspell/nspell.mjs';
 import { createChecker, normalizePageText } from '../src/checker.js';
 import { extractPages } from '../src/pdftext.js';
+import { etiquetaMotor, textoSugerencias } from '../src/report.js';
 import { normalizarServidor, probarServidor, revisarConLT, convertirRespuesta, unirHallazgos } from '../src/languagetool.js';
 const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
 
@@ -64,6 +65,19 @@ ok(todos.filter((h) => h.palabra === 'el el').length === 1, '«el el» no se dup
 ok(todos.length === 14, `total 13 locales + 1 de LT (obtenido ${todos.length})`);
 const p2 = todos.filter((h) => h.pagina === 2).map((h) => h.inicio);
 ok(p2.every((v, i) => i === 0 || p2[i - 1] <= v), 'ordenados por posición');
+
+// Etiqueta del motor
+const hiba = todos.find((h) => h.palabra === 'hiba');
+ok(etiquetaMotor(hiba) === 'Ambos (coinciden)', `«hiba»: ambos coinciden (obtenido ${etiquetaMotor(hiba)})`);
+ok(etiquetaMotor(deLT[0]) === 'LanguageTool', '«supermercado»: solo LanguageTool');
+ok(etiquetaMotor(todos.find((h) => h.palabra === 'prueva')) === 'Local', '«prueva»: solo local');
+const distinto = unirHallazgos(
+  [{ inicio: 0, fin: 4, tipo: 'ortografía', palabra: 'Hola', sugerencias: ['Ola'], motor: 'local' }],
+  [{ inicio: 0, fin: 4, tipo: 'ortografía', palabra: 'Hola', sugerencias: ['Hora'], motor: 'LanguageTool', motivo: 'm' }]);
+ok(distinto.length === 1 && etiquetaMotor(distinto[0]) === 'Ambos (sugieren distinto)', 'ambos con sugerencias distintas');
+ok(textoSugerencias(distinto[0]) === 'Ola (LanguageTool: Hora)', 'muestra la sugerencia de LanguageTool cuando difiere');
+ok(etiquetaMotor({ motores: ['local'], sinLT: true }) === 'Local (LanguageTool no revisó)', 'avisa si LanguageTool no revisó la página');
+ok(etiquetaMotor({ motor: 'local' }) === 'Local', 'hallazgo sin lista de motores');
 
 console.log(fallas ? `${fallas} de ${n} pruebas fallaron` : `OK: ${n} pruebas de LanguageTool correctas`);
 process.exit(fallas ? 1 : 0);

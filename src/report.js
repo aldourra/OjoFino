@@ -2,8 +2,9 @@
 // recibe las clases ya cargadas para poder probarlo con Node.
 
 const MARGEN = 10;              // mm
-const ANCHOS = { pag: 12, palabra: 34, tipo: 30, motivo: 66, contexto: 95, sugerencia: 40 }; // suma 277 = A4 horizontal - márgenes
+const ANCHOS = { pag: 17, palabra: 30, tipo: 25, motor: 25, motivo: 57, contexto: 85, sugerencia: 38 }; // suma 277 = A4 horizontal - márgenes
 const PADDING = 1.6;
+const COL_CTX = 5;            // índice de la columna Contexto
 const TAM_TABLA = 8.5;
 
 // Fuente: si se entregan los TTF de Liberation Sans (los mismos que usa pdf.js), se incrustan
@@ -133,6 +134,12 @@ export function crearInforme(jsPDF, autoTable, { archivo, fecha = new Date(), pa
       ? `${nOrt} de ortografía, ${nGram} de gramática, ${nPos} de gramática (posible) y ${nLT} de LanguageTool`
       : `${nOrt} de ortografía, ${nGram} de gramática y ${nPos} de gramática (posible)`;
     doc.text(limpiar(`${hallazgos.length} posibles errores: ${partes}.${notaIgnoradas}`), MARGEN, y);
+    const conteoMotor = resumenMotores(hallazgos);
+    if (conteoMotor) {
+      y += 5.5;
+      doc.setFont(FUENTE, 'normal'); doc.setFontSize(9);
+      doc.text(limpiar(`Detectado por: ${conteoMotor}.`), MARGEN, y);
+    }
     const top = resumenPalabras(hallazgos);
     if (top.length) {
       y += 5.5;
@@ -151,19 +158,20 @@ export function crearInforme(jsPDF, autoTable, { archivo, fecha = new Date(), pa
     doc.setFontSize(TAM_TABLA);
     const lineasPorFila = hallazgos.map((h) => lineasContexto(doc, h.contexto, anchoCtx));
     const cuerpo = hallazgos.map((h, i) => [
-      String(h.pagina),
+      limpiar(etiquetaUbicacion(h)),
       limpiar(h.palabra),
       limpiar(etiquetaTipo(h)),
+      limpiar(etiquetaMotor(h)),
       limpiar(h.motivo),
       // Texto invisible que solo reserva la altura; el contexto se dibuja después con la negrita.
       lineasPorFila[i].map((l) => l.map((t) => t.texto).join('')).join('\n'),
-      h.sugerencias && h.sugerencias.length ? limpiar(h.sugerencias.join(', ')) : '-',
+      limpiar(textoSugerencias(h, '-')),
     ]);
 
     autoTable(doc, {
       startY: y + 5,
       margin: { left: MARGEN, right: MARGEN, top: MARGEN + 4, bottom: MARGEN + 6 },
-      head: [['Pág.', 'Palabra', 'Tipo', 'Motivo', 'Contexto', 'Sugerencia (referencia)']],
+      head: [['Pág. / línea', 'Palabra', 'Tipo', 'Motor', 'Motivo', 'Contexto', 'Sugerencia (referencia)']],
       body: cuerpo,
       theme: 'grid',
       rowPageBreak: 'avoid', // el contexto se dibuja a mano: la fila no debe partirse entre hojas
@@ -174,15 +182,16 @@ export function crearInforme(jsPDF, autoTable, { archivo, fecha = new Date(), pa
         0: { cellWidth: ANCHOS.pag, halign: 'center' },
         1: { cellWidth: ANCHOS.palabra, fontStyle: 'bold' },
         2: { cellWidth: ANCHOS.tipo },
-        3: { cellWidth: ANCHOS.motivo },
-        4: { cellWidth: ANCHOS.contexto },
-        5: { cellWidth: ANCHOS.sugerencia },
+        3: { cellWidth: ANCHOS.motor },
+        4: { cellWidth: ANCHOS.motivo },
+        5: { cellWidth: ANCHOS.contexto },
+        6: { cellWidth: ANCHOS.sugerencia },
       },
       didParseCell(data) {
-        if (data.section === 'body' && data.column.index === 4) data.cell.styles.textColor = data.cell.styles.fillColor || [255, 255, 255];
+        if (data.section === 'body' && data.column.index === COL_CTX) data.cell.styles.textColor = data.cell.styles.fillColor || [255, 255, 255];
       },
       didDrawCell(data) {
-        if (data.section !== 'body' || data.column.index !== 4) return;
+        if (data.section !== 'body' || data.column.index !== COL_CTX) return;
         const lineas = lineasPorFila[data.row.index];
         const alto = TAM_TABLA * 0.3528 * 1.15; // pt -> mm × interlineado de AutoTable
         let yy = data.cell.y + PADDING + TAM_TABLA * 0.3528 * 0.85;
@@ -220,9 +229,9 @@ export function crearInforme(jsPDF, autoTable, { archivo, fecha = new Date(), pa
     autoTable(doc, {
       startY: yIg + 3,
       margin: { left: MARGEN, right: MARGEN, top: MARGEN + 4, bottom: MARGEN + 6 },
-      head: [['Pág.', 'Palabra', 'Tipo', 'Motivo', 'Ignorada']],
+      head: [['Pág. / línea', 'Palabra', 'Tipo', 'Motivo', 'Ignorada']],
       body: ignorados.map((h) => [
-        String(h.pagina), limpiar(h.palabra), limpiar(etiquetaTipo(h)), limpiar(h.motivo),
+        limpiar(etiquetaUbicacion(h)), limpiar(h.palabra), limpiar(etiquetaTipo(h)), limpiar(h.motivo),
         h.alcance === 'siempre' ? 'Siempre' : 'Solo en este documento',
       ]),
       theme: 'grid',
@@ -231,7 +240,7 @@ export function crearInforme(jsPDF, autoTable, { archivo, fecha = new Date(), pa
       columnStyles: {
         0: { cellWidth: ANCHOS.pag, halign: 'center' },
         1: { cellWidth: ANCHOS.palabra },
-        2: { cellWidth: ANCHOS.tipo },
+        2: { cellWidth: ANCHOS.tipo + ANCHOS.motor },
         3: { cellWidth: ANCHOS.motivo + ANCHOS.contexto },
         4: { cellWidth: ANCHOS.sugerencia },
       },
@@ -249,9 +258,51 @@ export function crearInforme(jsPDF, autoTable, { archivo, fecha = new Date(), pa
   return doc;
 }
 
-/** Texto del tipo para mostrar: indica si el hallazgo vino de LanguageTool. */
+/** Texto del tipo para mostrar (el motor va en su propia columna). */
 export function etiquetaTipo(h) {
-  return h.motor === 'LanguageTool' && !/LanguageTool/.test(h.tipo) ? `${h.tipo} (LanguageTool)` : h.tipo;
+  return String(h.tipo).replace(/ \(LanguageTool\)$/, '');
+}
+
+/** Motores que tiene un hallazgo (compatible con hallazgos sin `motores`). */
+function motoresDe(h) {
+  if (Array.isArray(h.motores) && h.motores.length) return h.motores;
+  return [h.motor === 'LanguageTool' ? 'LanguageTool' : 'local'];
+}
+
+/**
+ * Qué motor detectó el hallazgo: Local (simple), LanguageTool (completo) o ambos,
+ * indicando si coincidieron. Si LanguageTool estaba configurado pero no revisó esa
+ * página, se avisa para no confundirlo con un desacuerdo.
+ */
+export function etiquetaMotor(h) {
+  const m = motoresDe(h);
+  if (m.length > 1) return h.coinciden ? 'Ambos (coinciden)' : 'Ambos (sugieren distinto)';
+  if (m[0] === 'LanguageTool') return 'LanguageTool';
+  return h.sinLT ? 'Local (LanguageTool no revisó)' : 'Local';
+}
+
+function resumenMotores(hallazgos) {
+  if (!hallazgos.some((h) => motoresDe(h).includes('LanguageTool'))) return '';
+  const c = new Map();
+  for (const h of hallazgos) {
+    const e = etiquetaMotor(h).replace(/ \(LanguageTool no revisó\)$/, '');
+    c.set(e, (c.get(e) || 0) + 1);
+  }
+  return [...c.entries()].map(([e, n]) => `${e} ${n}`).join(', ');
+}
+
+/** Sugerencias para mostrar; si los motores no coinciden, agrega la de LanguageTool. */
+export function textoSugerencias(h, vacio = '—') {
+  const base = h.sugerencias && h.sugerencias.length ? h.sugerencias.join(', ') : vacio;
+  if (h.lt && !h.coinciden && h.lt.sugerencias && h.lt.sugerencias.length) {
+    return `${base} (LanguageTool: ${h.lt.sugerencias.join(', ')})`;
+  }
+  return base;
+}
+
+/** Página y línea aproximada: "3 · lín. ~14". */
+export function etiquetaUbicacion(h) {
+  return h.linea ? `${h.pagina} · lín. ~${h.linea}` : String(h.pagina);
 }
 
 export function nombreInforme(archivo) {

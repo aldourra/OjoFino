@@ -89,6 +89,23 @@ const mem = new Map();
 const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
 ok(guardarAjustes(storage, aj), 'guardar');
 ok(JSON.stringify(cargarAjustes(storage)) === JSON.stringify(aj), 'cargar devuelve lo guardado');
+// Ignorar y diccionario sin distinguir mayúsculas, en todas las páginas
+{
+  const V = [1, 2, 3, 4].map((p, i) => ({ pagina: p, tipo: 'ortografía', palabra: ['Kubernetes', 'kubernetes', 'KUBERNETES', 'Kubernetes'][i], motivo: 'x' }));
+  for (const alcance of ['documento', 'siempre']) {
+    const a = ignorar(ajustesVacios(), V[0], alcance, DOC_A);
+    ok(filtrar(a, V, DOC_A).activos.length === 0, `ignorar (${alcance}) oculta todas las apariciones y variantes de mayúsculas`);
+    ok(filtrar(restaurar(a, V[2], DOC_A), V, DOC_A).activos.length === 4, `restaurar (${alcance}) desde otra variante las devuelve todas`);
+  }
+  const viejo = { ...ajustesVacios(), ignoradas: [{ clave: 'orto:Kubernetes', alcance: 'siempre', palabra: 'Kubernetes' }] };
+  ok(filtrar(viejo, V, DOC_A).activos.length === 0, 'claves guardadas antes (con mayúsculas) siguen funcionando');
+  const exacta = agregarPalabra(ajustesVacios(), 'Kubernetes');
+  ok(exacta.diccionario[0] === 'Kubernetes' && palabras(filtrar(exacta, V, DOC_A).activos) === 'kubernetes', 'diccionario exacto: acepta Kubernetes y KUBERNETES, no kubernetes');
+  const sinMay = agregarPalabra(ajustesVacios(), 'Kubernetes', { sinMayusculas: true });
+  ok(sinMay.diccionario[0] === 'kubernetes' && filtrar(sinMay, V, DOC_A).activos.length === 0, 'diccionario sin mayúsculas: acepta todas las formas');
+  ok(enDiccionario(sinMay, 'kuBernetes'), 'diccionario sin mayúsculas: cualquier combinación');
+}
+
 ok(cargarAjustes({ getItem: () => '{roto' }).diccionario.length === 0, 'datos dañados: ajustes vacíos');
 ok(!guardarAjustes({ setItem: () => { throw new Error('lleno'); } }, aj), 'error al guardar no rompe');
 

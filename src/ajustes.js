@@ -11,22 +11,28 @@ export function ajustesVacios() {
 
 const normalizar = (t) => String(t).toLowerCase().replace(/\s+/g, ' ').trim();
 
-/** Clave que identifica una alarma, independiente de la página y del documento. */
+/**
+ * Clave que identifica una alarma, independiente de la página, del documento y de
+ * mayúsculas/minúsculas: ignorar «Kubernetes» también oculta «kubernetes» y «KUBERNETES».
+ */
 export function claveHallazgo(h) {
-  if (h.tipo === 'ortografía') return `orto:${h.palabra}`;
+  if (h.tipo === 'ortografía') return `orto:${h.palabra.toLowerCase()}`;
   return `gram:${h.regla || h.tipo}:${normalizar(h.palabra)}`;
 }
 
+// Las claves guardadas antes de la v1.1 distinguían mayúsculas: se comparan sin distinguir.
+const mismaClave = (a, b) => a.toLowerCase() === b.toLowerCase();
+
 /**
  * ¿La palabra del diccionario personal acepta lo encontrado en el texto?
- * Igual que Hunspell: una entrada en minúsculas acepta su versión con mayúscula
- * inicial o toda en mayúsculas; una entrada con mayúsculas solo se acepta tal cual.
+ * Una entrada en minúsculas acepta cualquier combinación de mayúsculas ("kubernetes"
+ * acepta "Kubernetes" y "KUBERNETES"). Una entrada con mayúsculas ("iPad") solo se
+ * acepta tal cual o toda en mayúsculas.
  */
 function aceptaPalabra(entrada, palabra) {
   if (entrada === palabra) return true;
   if (entrada !== entrada.toLowerCase()) return palabra === entrada.toUpperCase();
-  const min = palabra.toLowerCase();
-  return min === entrada && (palabra === entrada[0].toUpperCase() + entrada.slice(1) || palabra === palabra.toUpperCase());
+  return palabra.toLowerCase() === entrada;
 }
 
 export function enDiccionario(aj, palabra) {
@@ -36,7 +42,7 @@ export function enDiccionario(aj, palabra) {
 /** Devuelve la entrada de ignoradas que aplica a este hallazgo, o null. */
 export function buscarIgnorada(aj, h, docId) {
   const clave = claveHallazgo(h);
-  return aj.ignoradas.find((i) => i.clave === clave && (i.alcance === 'siempre' || i.doc === docId)) || null;
+  return aj.ignoradas.find((i) => mismaClave(i.clave, clave) && (i.alcance === 'siempre' || i.doc === docId)) || null;
 }
 
 /**
@@ -60,7 +66,7 @@ export function filtrar(aj, hallazgos, docId) {
 export function ignorar(aj, h, alcance, docId, nombreDoc = '') {
   if (alcance !== 'siempre' && alcance !== 'documento') throw new Error('Alcance inválido: ' + alcance);
   const clave = claveHallazgo(h);
-  const yaExiste = aj.ignoradas.some((i) => i.clave === clave && i.alcance === alcance && (alcance === 'siempre' || i.doc === docId));
+  const yaExiste = aj.ignoradas.some((i) => mismaClave(i.clave, clave) && i.alcance === alcance && (alcance === 'siempre' || i.doc === docId));
   if (yaExiste) return aj;
   const entrada = {
     clave,
@@ -77,7 +83,7 @@ export function ignorar(aj, h, alcance, docId, nombreDoc = '') {
 /** Quita la ignorada que hoy oculta este hallazgo (la de alcance más específico primero). */
 export function restaurar(aj, h, docId) {
   const clave = claveHallazgo(h);
-  const quitar = (i) => i.clave === clave && (i.alcance === 'siempre' || i.doc === docId);
+  const quitar = (i) => mismaClave(i.clave, clave) && (i.alcance === 'siempre' || i.doc === docId);
   return { ...aj, ignoradas: aj.ignoradas.filter((i) => !quitar(i)) };
 }
 
@@ -91,8 +97,13 @@ function limpiarPalabra(p) {
   return /^\p{L}+(?:['’\-]\p{L}+)*$/u.test(w) ? w : null;
 }
 
-export function agregarPalabra(aj, palabra) {
-  const w = limpiarPalabra(palabra);
+/**
+ * Agrega una palabra al diccionario personal.
+ * opciones.sinMayusculas: la guarda en minúsculas para aceptar cualquier combinación de mayúsculas.
+ */
+export function agregarPalabra(aj, palabra, opciones = {}) {
+  let w = limpiarPalabra(palabra);
+  if (w && opciones.sinMayusculas) w = w.toLowerCase();
   if (!w || aj.diccionario.includes(w)) return aj;
   const diccionario = [...aj.diccionario, w].sort((a, b) => a.localeCompare(b, 'es'));
   // Si la palabra estaba ignorada como error de ortografía, ya no hace falta.

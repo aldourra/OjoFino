@@ -12,12 +12,68 @@ const CONTEXT_CHARS = 40;
 
 /**
  * Une el texto de una página corrigiendo palabras cortadas con guion
- * al final de línea ("pala-\nbra" -> "palabra").
+ * al final de línea ("pala-\nbra" -> "palabra") y quita espacios junto a los saltos.
+ * Devuelve también `origen`: para cada carácter del texto normalizado, su posición
+ * en el texto original (sirve para calcular la línea y ubicar la palabra en el PDF).
  */
+export function normalizarConMapa(raw) {
+  const L = /\p{L}/u;
+  const Ll = /\p{Ll}/u;
+  // Paso 1: unir palabras cortadas con guion al final de línea.
+  let t1 = '';
+  const m1 = [];
+  for (let i = 0; i < raw.length; i++) {
+    if (raw[i] === '-' && raw[i + 1] === '\n' && i > 0 && L.test(raw[i - 1]) && Ll.test(raw[i + 2] || '')) {
+      i++;
+      continue;
+    }
+    t1 += raw[i];
+    m1.push(i);
+  }
+  // Paso 2: quitar espacios y tabulaciones antes y después de cada salto de línea.
+  let texto = '';
+  const origen = [];
+  for (let j = 0; j < t1.length; j++) {
+    const c = t1[j];
+    if (c === ' ' || c === '\t') {
+      let k = j;
+      while (k < t1.length && (t1[k] === ' ' || t1[k] === '\t')) k++;
+      if (t1[k] === '\n' || texto.endsWith('\n')) { j = k - 1; continue; }
+      for (; j < k; j++) { texto += t1[j]; origen.push(m1[j]); }
+      j = k - 1;
+      continue;
+    }
+    texto += c;
+    origen.push(m1[j]);
+  }
+  origen.push(raw.length);
+  return { texto, origen };
+}
+
 export function normalizePageText(text) {
-  return text
-    .replace(/(\p{L})-\n(\p{Ll})/gu, '$1$2')
-    .replace(/[ \t]*\n[ \t]*/g, '\n');
+  return normalizarConMapa(text).texto;
+}
+
+/** Posición en el texto original de un tramo [inicio, fin) del texto normalizado. */
+export function tramoOriginal(origen, inicio, fin) {
+  return { desde: origen[inicio], hasta: fin > inicio ? origen[fin - 1] + 1 : origen[inicio] };
+}
+
+/**
+ * Agrega a cada hallazgo de una página su línea aproximada (1 = primera línea del texto
+ * extraído). Es aproximada: en PDF a varias columnas el orden de lectura puede variar.
+ */
+export function asignarLineas(hallazgos, raw) {
+  const { origen } = normalizarConMapa(raw);
+  // inicioLinea[k] = número de saltos antes de la posición k del texto original
+  const saltos = [];
+  let n = 0;
+  for (let i = 0; i <= raw.length; i++) { saltos.push(n); if (raw[i] === '\n') n++; }
+  for (const h of hallazgos) {
+    const pos = origen[Math.min(h.inicio, origen.length - 1)];
+    h.linea = saltos[pos] + 1;
+  }
+  return hallazgos;
 }
 
 export function contextAround(text, start, end) {
@@ -75,6 +131,7 @@ export function createChecker(speller, opciones = {}) {
         hallazgos.push({
           pagina,
           tipo: g.confianza === 'posible' ? 'gramática (posible)' : 'gramática',
+          motor: 'local',
           regla: g.regla,
           palabra: text.slice(g.start, g.end).replace(/\s+/g, ' '),
           motivo: g.motivo,
@@ -94,6 +151,7 @@ export function createChecker(speller, opciones = {}) {
       hallazgos.push({
         pagina,
         tipo: 'ortografía',
+        motor: 'local',
         palabra: word,
         motivo: 'Palabra no encontrada en el diccionario es_CL',
         sugerencias: suggest(word),
