@@ -9,11 +9,11 @@ import {
 import { crearVisorOriginal } from './ubicar.js';
 import { crearVisor, guardarArchivo } from './viewer.js';
 import {
-  cargarAjustes, guardarAjustes, filtrar, ignorar, restaurar, agregarPalabra, claveHallazgo,
+  cargarAjustes, guardarAjustes, filtrar, ignorar, restaurar, agregarPalabra, claveHallazgo, quitarPalabra, quitarIgnorada,
 } from './ajustes.js';
 import {
   listaVacia, pendientesVacios, hayPendientes, fusionar, cargarCompartida, guardarCompartida,
-  pendienteAgregarPalabra, pendienteIgnorar, pendienteRestaurar, leerPublica, sincronizar, CLAVE_TOKEN,
+  pendienteAgregarPalabra, pendienteIgnorar, pendienteRestaurar, pendienteQuitarPalabra, leerPublica, sincronizar, CLAVE_TOKEN,
 } from './compartir.js';
 import { crearPanelAjustes } from './panel.js';
 import { iniciarModoSinConexion } from './actualizacion.js';
@@ -144,14 +144,15 @@ async function sincronizarLibro(manual = false) {
     if (manual) setEstado('No se pudo compartir: ' + errorSync);
   } finally {
     sincronizando = false;
-    if (ultimo && JSON.stringify(libroVista()) !== antes) render();
+    const cambio = JSON.stringify(libroVista()) !== antes;
+    if (ultimo && cambio) render();
     else renderCompartido();
+    if (cambio) panel.actualizar(ajustes);
   }
 }
 
 setInterval(() => { if (!document.hidden) sincronizarLibro(false); }, 60_000);
 $('#compartir').addEventListener('click', () => sincronizarLibro(true));
-sincronizarLibro(false);
 
 function boton(texto, clase, onClick) {
   const b = document.createElement('button');
@@ -260,8 +261,8 @@ function filaIgnorada(h) {
 }
 
 function render() {
-  if (!ultimo) return;
   renderCompartido();
+  if (!ultimo) return;
   const { activos, ignorados } = vista();
   tabla.replaceChildren(...activos.map(fila));
   tablaIgnoradas.replaceChildren(...ignorados.map(filaIgnorada));
@@ -307,6 +308,22 @@ const panel = crearPanelAjustes({
   obtener: () => ajustes,
   cambiar: cambiarAjustes,
   obtenerToken: () => token,
+  obtenerCompartida: () => libroVista(),
+  agregarCompartida: (w) => { if (w) cambiarLibro((p) => pendienteAgregarPalabra(p, w)); },
+  quitarCompartida: ({ palabra, clave }) => {
+    if (palabra) {
+      cambiarLibro((p) => pendienteQuitarPalabra(p, palabra));
+      // También del diccionario personal de este dispositivo, si estaba.
+      if (ajustes.diccionario.includes(palabra)) { cambiarAjustes(quitarPalabra(ajustes, palabra)); return; }
+    }
+    if (clave) {
+      cambiarLibro((p) => pendienteRestaurar(p, clave));
+      const ig = ajustes.ignoradas.filter((i) => i.clave.toLowerCase() === clave.toLowerCase());
+      if (ig.length) { cambiarAjustes(ig.reduce((aj, i) => quitarIgnorada(aj, i), ajustes)); return; }
+    }
+    render();
+    panel.actualizar(ajustes);
+  },
   fijarToken: (t) => {
     token = t;
     try {
@@ -407,3 +424,6 @@ entrada.addEventListener('change', async () => {
     entrada.value = '';
   }
 });
+
+// Primera lectura de la lista compartida (después de crear el panel, que también la muestra).
+sincronizarLibro(false);

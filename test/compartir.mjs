@@ -1,7 +1,7 @@
 // Pruebas de la lista compartida global (GitHub simulado): node test/compartir.mjs
 import {
   fusionar, pendientesVacios, pendienteAgregarPalabra, pendienteIgnorar, pendienteRestaurar,
-  hayPendientes, sincronizar, leerPublica, limpiarLista, cargarCompartida, guardarCompartida,
+  hayPendientes, pendienteQuitarPalabra, sincronizar, leerPublica, limpiarLista, cargarCompartida, guardarCompartida,
   CLAVE_LIBROS_V1, CLAVE_COMPARTIDA, RUTA,
 } from '../src/compartir.js';
 import { filtrar, ajustesVacios, claveHallazgo } from '../src/ajustes.js';
@@ -25,6 +25,7 @@ let l = fusionar({ diccionario: ['zeta'], ignoradas: [] }, p);
 ok(l.diccionario.join() === 'kubernetes,zeta' && l.ignoradas.length === 1, 'fusión agrega palabras e ignoradas');
 p = pendienteRestaurar(p, 'ORTO:OKE');
 ok(fusionar({ diccionario: [], ignoradas: [ign] }, p).ignoradas.length === 0, 'restaurar quita la ignorada compartida (sin distinguir mayúsculas)');
+ok(fusionar({ diccionario: ['ema', 'itata'], ignoradas: [] }, pendienteQuitarPalabra(pendienteAgregarPalabra(pendientesVacios(), 'ema'), 'ema')).diccionario.join() === 'itata', 'quitar una palabra de la lista compartida');
 ok(limpiarLista({ diccionario: ['ok', '<script>', 5], ignoradas: [{ clave: 1 }, ign, ign] }).diccionario.join() === 'ok', 'limpia datos inválidos');
 ok(limpiarLista({ ignoradas: [ign, { ...ign }] }).ignoradas.length === 1, 'sin ignoradas duplicadas');
 

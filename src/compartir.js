@@ -65,6 +65,11 @@ export function pendienteAgregarPalabra(pend, palabra) {
   return { ...pend, dicAgregar: [...new Set([...pend.dicAgregar, palabra])], dicQuitar: pend.dicQuitar.filter((w) => w !== palabra) };
 }
 
+/** Registra que una palabra se quitó de la lista compartida. */
+export function pendienteQuitarPalabra(pend, palabra) {
+  return { ...pend, dicAgregar: pend.dicAgregar.filter((w) => w !== palabra), dicQuitar: [...new Set([...pend.dicQuitar, palabra])] };
+}
+
 /** Registra una alarma ignorada mientras se revisaba este libro. */
 export function pendienteIgnorar(pend, entrada) {
   const c = bajo(entrada.clave);

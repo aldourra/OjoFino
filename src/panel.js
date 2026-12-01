@@ -22,7 +22,10 @@ function fechaArchivo() {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-export function crearPanelAjustes({ obtener, cambiar, guardarArchivo, avisar, obtenerToken = () => '', fijarToken = () => {} }) {
+export function crearPanelAjustes({
+  obtener, cambiar, guardarArchivo, avisar, obtenerToken = () => '', fijarToken = () => {},
+  obtenerCompartida = () => ({ diccionario: [], ignoradas: [] }), agregarCompartida = () => {}, quitarCompartida = () => {},
+}) {
   const capa = el('div', { className: 'panel', hidden: true });
   capa.innerHTML = `
     <div class="panel-barra">
@@ -31,6 +34,11 @@ export function crearPanelAjustes({ obtener, cambiar, guardarArchivo, avisar, ob
     </div>
     <div class="panel-cuerpo">
       <p class="panel-aviso" role="status"></p>
+      <section>
+        <h3>Lista compartida <span data-n="comp"></span></h3>
+        <p class="ayuda">Palabras e ignoradas comunes a todos tus dispositivos y a cualquier PDF. Quitar una la quita en todos.</p>
+        <ul data-lista="comp" class="lista"></ul>
+      </section>
       <section>
         <h3>Diccionario personal <span data-n="dic"></span></h3>
         <p class="ayuda">Palabras que siempre se consideran bien escritas. Una entrada en minúsculas también acepta mayúscula inicial.</p>
@@ -92,6 +100,17 @@ export function crearPanelAjustes({ obtener, cambiar, guardarArchivo, avisar, ob
   const aviso = (t) => { q('.panel-aviso').textContent = t; avisar(t); };
 
   function dibujar(aj) {
+    const comp = obtenerCompartida();
+    q('[data-n="comp"]').textContent = `(${comp.diccionario.length + comp.ignoradas.length})`;
+    q('[data-lista="comp"]').replaceChildren(...(comp.diccionario.length || comp.ignoradas.length
+      ? [
+        ...comp.diccionario.map((w) => el('li', {}, el('span', { textContent: w }),
+          el('button', { type: 'button', className: 'mini sutil', textContent: 'Quitar', onclick: () => quitarCompartida({ palabra: w }) }))),
+        ...comp.ignoradas.map((i) => el('li', {}, el('span', {}, el('strong', { textContent: i.palabra }), ` · ${i.tipo} · ignorada`),
+          el('button', { type: 'button', className: 'mini sutil', textContent: 'Quitar', onclick: () => quitarCompartida({ clave: i.clave }) }))),
+      ]
+      : [el('li', { className: 'vacio', textContent: 'La lista compartida está vacía.' })]));
+
     q('[data-n="dic"]').textContent = `(${aj.diccionario.length})`;
     q('[data-n="ign"]').textContent = `(${aj.ignoradas.length})`;
 
@@ -129,6 +148,7 @@ export function crearPanelAjustes({ obtener, cambiar, guardarArchivo, avisar, ob
     const nuevo = agregarPalabra(antes, input.value);
     if (nuevo === antes) { aviso(input.value.trim() ? 'Palabra no válida o ya existente.' : ''); return; }
     input.value = '';
+    agregarCompartida(nuevo.diccionario.find((w) => !antes.diccionario.includes(w)));
     cambiar(nuevo);
   });
 
