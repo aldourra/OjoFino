@@ -39,7 +39,10 @@ let ajustes = cargarAjustes(globalThis.localStorage);
 
 function cambiarAjustes(nuevos) {
   const cambioDiccionario = nuevos.diccionario !== ajustes.diccionario;
+  // Toda palabra nueva del diccionario personal (botones, panel o importación) va también a la lista compartida.
+  const nuevas = cambioDiccionario ? nuevos.diccionario.filter((w) => !ajustes.diccionario.includes(w)) : [];
   ajustes = nuevos;
+  if (nuevas.length && typeof cambiarLibro === 'function') cambiarLibro((p) => nuevas.reduce(pendienteAgregarPalabra, p));
   if (!guardarAjustes(globalThis.localStorage, ajustes)) {
     setEstado('Aviso: no se pudieron guardar los ajustes en este navegador. Exporta un respaldo.');
   }
@@ -82,6 +85,22 @@ try { token = globalThis.localStorage.getItem(CLAVE_TOKEN) || ''; } catch { toke
 let sincronizando = false;
 let ultimaSync = null;
 let errorSync = '';
+
+// Una sola vez por dispositivo: el diccionario personal y las ignoradas "siempre" que ya
+// existían pasan a la lista compartida (antes de la v1.3.2 quedaban solo en el dispositivo).
+try {
+  const MARCA = 'ojofino.compartida.personal-subido';
+  if (!globalThis.localStorage.getItem(MARCA)) {
+    let p = compartida.pendientes;
+    for (const w of ajustes.diccionario) p = pendienteAgregarPalabra(p, w);
+    for (const i of ajustes.ignoradas) {
+      if (i.alcance === 'siempre') p = pendienteIgnorar(p, { clave: i.clave, palabra: i.palabra, tipo: i.tipo, motivo: i.motivo });
+    }
+    compartida = { ...compartida, pendientes: p };
+    guardarCompartida(globalThis.localStorage, compartida);
+    globalThis.localStorage.setItem(MARCA, new Date().toISOString());
+  }
+} catch { /* sin almacenamiento: se intentará la próxima vez */ }
 
 /** Lista compartida con los cambios aún no compartidos aplicados. */
 function libroVista() {
