@@ -60,11 +60,12 @@ export function crearPanelAjustes({ obtener, cambiar, guardarArchivo, avisar, ob
         <p class="ayuda" data-estado-lt></p>
       </section>
       <section>
-        <h3>Compartir listas por libro (opcional)</h3>
-        <p class="ayuda">Las palabras e ignoradas que agregas al revisar un PDF se guardan en una lista de ese libro
-          que ven todos los que usan OjoFino (se publica en el repositorio público ${REPO}; el PDF no se sube).
-          Leerla no requiere nada. Para subir cambios hace falta un token de GitHub con acceso solo a ese
-          repositorio y permiso "Contents: Read and write". El token se guarda solo en este dispositivo y no va en el respaldo.</p>
+        <h3>Lista compartida (opcional)</h3>
+        <p class="ayuda">Las palabras que agregas al diccionario y las alarmas que ignoras se guardan también en una
+          lista común que ven todos tus dispositivos y quienes usan OjoFino, en cualquier PDF (se publica en el
+          repositorio público ${REPO}; los PDF no se suben). Leerla no requiere nada. Para subir cambios hace falta un
+          token de GitHub con acceso solo a ese repositorio y permiso "Contents: Read and write". El token se guarda
+          solo en este dispositivo y no va en el respaldo.</p>
         <form data-form="token" class="fila-form">
           <input type="password" name="token" placeholder="github_pat_…" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" aria-label="Token de GitHub">
           <button type="submit" class="mini">Guardar</button>

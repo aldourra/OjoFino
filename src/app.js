@@ -12,7 +12,7 @@ import {
   cargarAjustes, guardarAjustes, filtrar, ignorar, restaurar, agregarPalabra, claveHallazgo,
 } from './ajustes.js';
 import {
-  rutaLista, listaVacia, pendientesVacios, hayPendientes, fusionar, estadoLibro, cargarLibros, guardarLibros,
+  listaVacia, pendientesVacios, hayPendientes, fusionar, cargarCompartida, guardarCompartida,
   pendienteAgregarPalabra, pendienteIgnorar, pendienteRestaurar, leerPublica, sincronizar, CLAVE_TOKEN,
 } from './compartir.js';
 import { crearPanelAjustes } from './panel.js';
@@ -75,29 +75,22 @@ worker.onmessage = (e) => {
 let ultimo = null; // { archivo, docId, fecha, paginas, motores, hallazgos, pdf }
 
 // ---------------------------------------------------------------------------
-// Listas compartidas por libro (ver src/compartir.js).
-let libros = cargarLibros(globalThis.localStorage);
+// Lista compartida global (ver src/compartir.js): vale para todos los PDF y dispositivos.
+let compartida = cargarCompartida(globalThis.localStorage);
 let token = '';
 try { token = globalThis.localStorage.getItem(CLAVE_TOKEN) || ''; } catch { token = ''; }
 let sincronizando = false;
 let ultimaSync = null;
 let errorSync = '';
 
-function libroActual() {
-  return ultimo && rutaLista(ultimo.docId) ? estadoLibro(libros, ultimo.docId) : null;
-}
-
-/** Lista compartida del libro abierto, con los cambios aún no compartidos aplicados. */
+/** Lista compartida con los cambios aún no compartidos aplicados. */
 function libroVista() {
-  const e = libroActual();
-  return e ? fusionar(e.lista, e.pendientes) : null;
+  return fusionar(compartida.lista, compartida.pendientes);
 }
 
 function cambiarLibro(fn) {
-  const e = libroActual();
-  if (!e) return;
-  libros = { ...libros, [ultimo.docId]: { lista: e.lista, pendientes: fn(e.pendientes) } };
-  guardarLibros(globalThis.localStorage, libros);
+  compartida = { lista: compartida.lista, pendientes: fn(compartida.pendientes) };
+  guardarCompartida(globalThis.localStorage, compartida);
 }
 
 function vista() {
@@ -109,13 +102,9 @@ function horaCorta(d) {
 }
 
 function renderCompartido() {
-  const caja = $('#compartido');
-  const e = libroActual();
-  caja.hidden = !e;
-  if (!e) return;
-  const l = fusionar(e.lista, e.pendientes);
-  const partes = [`Lista compartida de este libro: ${l.diccionario.length} palabra${l.diccionario.length === 1 ? '' : 's'} y ${l.ignoradas.length} ignorada${l.ignoradas.length === 1 ? '' : 's'}.`];
-  if (hayPendientes(e.pendientes)) {
+  const l = libroVista();
+  const partes = [`Lista compartida: ${l.diccionario.length} palabra${l.diccionario.length === 1 ? '' : 's'} y ${l.ignoradas.length} ignorada${l.ignoradas.length === 1 ? '' : 's'}.`];
+  if (hayPendientes(compartida.pendientes)) {
     partes.push(token ? 'Hay cambios por compartir (se suben solos cada minuto).' : 'Tus cambios quedan solo en este dispositivo: para compartirlos, configura el token de GitHub en Mis ajustes.');
   }
   if (errorSync) partes.push(`Sin sincronizar: ${errorSync}`);
@@ -124,33 +113,30 @@ function renderCompartido() {
 }
 
 /**
- * Sincroniza la lista del libro abierto. Con token: sube los cambios pendientes y trae la
- * versión más reciente de GitHub. Sin token: lee la lista publicada en el sitio.
+ * Sincroniza la lista global. Con token: sube los cambios pendientes y trae la versión más
+ * reciente de GitHub. Sin token: lee la lista publicada en el sitio.
  */
 async function sincronizarLibro(manual = false) {
-  if (!ultimo || !rutaLista(ultimo.docId) || sincronizando) return;
+  if (sincronizando) return;
   if (manual && !token) {
     setEstado('Para compartir con todos, configura el token de GitHub en Mis ajustes.');
     return;
   }
   sincronizando = true;
-  const docId = ultimo.docId;
   const antes = JSON.stringify(libroVista());
   try {
-    const e = estadoLibro(libros, docId);
     if (token) {
-      const enviados = JSON.stringify(e.pendientes);
-      const { lista, subida } = await sincronizar(fetch, token, docId, e.pendientes);
+      const enviados = JSON.stringify(compartida.pendientes);
+      const { lista, subida } = await sincronizar(fetch, token, compartida.pendientes);
       // Si hubo cambios nuevos mientras se subía, se conservan para la próxima vuelta.
-      const ahora = estadoLibro(libros, docId).pendientes;
-      const resto = JSON.stringify(ahora) === enviados ? pendientesVacios() : ahora;
-      libros = { ...libros, [docId]: { lista, pendientes: resto } };
-      if (manual) setEstado(subida ? 'Lista compartida: los demás la verán en 1 a 2 minutos.' : 'La lista compartida ya estaba al día.');
+      const resto = JSON.stringify(compartida.pendientes) === enviados ? pendientesVacios() : compartida.pendientes;
+      compartida = { lista, pendientes: resto };
+      if (manual) setEstado(subida ? 'Lista compartida: tus otros dispositivos la verán en un minuto.' : 'La lista compartida ya estaba al día.');
     } else {
-      const lista = await leerPublica(fetch, location.href, docId);
-      libros = { ...libros, [docId]: { lista: lista || listaVacia(), pendientes: e.pendientes } };
+      const lista = await leerPublica(fetch, location.href);
+      compartida = { lista: lista || listaVacia(), pendientes: compartida.pendientes };
     }
-    guardarLibros(globalThis.localStorage, libros);
+    guardarCompartida(globalThis.localStorage, compartida);
     errorSync = '';
     ultimaSync = new Date();
   } catch (err) {
@@ -158,13 +144,14 @@ async function sincronizarLibro(manual = false) {
     if (manual) setEstado('No se pudo compartir: ' + errorSync);
   } finally {
     sincronizando = false;
-    if (ultimo && ultimo.docId === docId && JSON.stringify(libroVista()) !== antes) render();
+    if (ultimo && JSON.stringify(libroVista()) !== antes) render();
     else renderCompartido();
   }
 }
 
 setInterval(() => { if (!document.hidden) sincronizarLibro(false); }, 60_000);
 $('#compartir').addEventListener('click', () => sincronizarLibro(true));
+sincronizarLibro(false);
 
 function boton(texto, clase, onClick) {
   const b = document.createElement('button');
@@ -194,7 +181,7 @@ function verEnPdf(h) {
     .catch((err) => setEstado('No se pudo mostrar el PDF: ' + err.message));
 }
 
-const ETIQUETA_ALCANCE = { siempre: 'Siempre', documento: 'Este documento', libro: 'Compartida (libro)' };
+const ETIQUETA_ALCANCE = { siempre: 'Siempre', documento: 'Este documento', libro: 'Compartida' };
 
 function celdaAcciones(h) {
   const td = document.createElement('td');
@@ -217,10 +204,10 @@ function celdaAcciones(h) {
             'Agregada al diccionario sin distinguir mayúsculas')));
       }
     } else {
-      // Gramática: no se puede agregar al diccionario; se ignora en este libro (lista compartida).
-      caja.append(boton('Ignorar en este libro', 'mini', () => aplicarYContar(
+      // Gramática: no se puede agregar al diccionario; se ignora siempre (lista compartida).
+      caja.append(boton('Ignorar siempre', 'mini', () => aplicarYContar(
         (p) => pendienteIgnorar(p, { clave: claveHallazgo(h), palabra: h.palabra, tipo: h.tipo, motivo: h.motivo }),
-        (aj) => ignorar(aj, h, 'documento', ultimo.docId, ultimo.archivo), h.palabra, 'Ignorada en este libro')));
+        (aj) => ignorar(aj, h, 'siempre', ultimo.docId, ultimo.archivo), h.palabra, 'Ignorada siempre')));
     }
   };
   normal();

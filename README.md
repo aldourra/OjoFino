@@ -4,7 +4,7 @@ Revisor de ortografía y gramática para PDF en español de Chile.
 Funciona en local (iPad/Mac), sin IA y sin enviar documentos a la nube.
 Entrega un informe en PDF con la página, la palabra y el motivo de cada error, sin corregir el original.
 
-Estado: **versión 1.2** — las 6 fases del plan están completas, más ubicación de hallazgos, etiqueta de motor, listas compartidas por libro y letras capitulares. Funciona sin internet y se instala en el iPad.
+Estado: **versión 1.3** — las 6 fases del plan están completas, más ubicación de hallazgos, etiqueta de motor, lista compartida global y letras capitulares. Funciona sin internet y se instala en el iPad.
 
 - Publicada en <https://aldourra.github.io/OjoFino/>
 - Publicar cambios: `docs/publicar.md`
@@ -40,7 +40,7 @@ npm run sw              # actualiza la lista de archivos del modo sin conexión 
 | `src/grammar.js` | Reglas de gramática locales |
 | `src/report.js` | Informe PDF (jsPDF + AutoTable) |
 | `src/viewer.js` | Visor del informe dentro de la app y guardado/compartir |
-| `src/compartir.js` | Listas compartidas por libro (GitHub) |
+| `src/compartir.js` | Lista compartida global (GitHub) |
 | `listas/` | Listas compartidas publicadas (las escribe la app) |
 | `src/ubicar.js` | "Ver en el PDF": página original con la palabra resaltada |
 | `src/ajustes.js` | Diccionario personal, ignoradas, reglas, respaldo (sin DOM) |
@@ -70,17 +70,18 @@ npm run sw              # actualiza la lista de archivos del modo sin conexión 
 - **Ver en el PDF**: abre el documento original en esa página con la palabra resaltada,
   con ◀ ▶ (o flechas del teclado) para saltar al hallazgo anterior o siguiente.
 
-## Listas compartidas por libro (v1.2)
+## Lista compartida global (v1.3)
 
-- Las palabras agregadas al diccionario y las alarmas ignoradas mientras revisas un PDF quedan en la
-  **lista de ese libro** (`listas/<huella>.json`), que ven todos los que abren el mismo PDF en OjoFino.
-  El libro se reconoce por su huella SHA-256, aunque cambie el nombre del archivo. El PDF nunca se sube.
-- La lista se actualiza sola cada minuto. **Compartir con todos** sube los cambios al instante.
+- Las palabras agregadas al diccionario y las alarmas de gramática ignoradas quedan también en una
+  **lista común** (`listas/global.json`) que vale para cualquier PDF y la ven todos tus dispositivos.
+- Se actualiza sola cada minuto. **Compartir con todos** sube los cambios al instante.
 - Para subir hace falta un token de GitHub (solo en los dispositivos de quien comparte), en
-  **Mis ajustes → Compartir listas por libro**. Créalo en GitHub → Settings → Developer settings →
+  **Mis ajustes → Lista compartida**. Créalo en GitHub → Settings → Developer settings →
   Fine-grained tokens: acceso solo al repositorio `OjoFino`, permiso **Contents: Read and write**.
-- Cada subida es un commit en `master` que vuelve a publicar el sitio: los demás lo ven en 1 a 2 minutos.
-- El repositorio es público: las palabras de cada lista se pueden ver; el libro no.
+- Cada subida es un commit en `master`. Con token, la app lee la lista directo de GitHub (al día);
+  sin token, la lee del sitio publicado (1 a 2 minutos de retraso).
+- El repositorio es público: las palabras de la lista se pueden ver; los PDF no se suben.
+- En la v1.2 las listas eran por libro; al abrir la v1.3 se pasan solas a la lista global.
 
 ## Letras capitulares (v1.2)
 
@@ -106,7 +107,7 @@ Columna **Motor**, en pantalla y en el informe:
 ## Diccionario personal e ignoradas
 
 - Desde la v1.2: en errores de **ortografía** solo están los botones de diccionario; en los de **gramática**,
-  **Ignorar en este libro** (va a la lista compartida del libro). Las ignoradas anteriores siguen valiendo.
+  **Ignorar siempre** (va a la lista compartida). Las ignoradas anteriores siguen valiendo.
 
 - **+ Diccionario** (ortografía): la palabra pasa a considerarse correcta en todo el documento. Si la palabra
   tiene mayúsculas hay dos botones: **(exacta)** la guarda tal cual ("iPad" solo acepta "iPad" e "IPAD") y
