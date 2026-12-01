@@ -25,6 +25,7 @@ function fechaArchivo() {
 export function crearPanelAjustes({
   obtener, cambiar, guardarArchivo, avisar, obtenerToken = () => '', fijarToken = () => {},
   obtenerCompartida = () => ({ diccionario: [], ignoradas: [] }), agregarCompartida = () => {}, quitarCompartida = () => {},
+  subirTodo = async () => '',
 }) {
   const capa = el('div', { className: 'panel', hidden: true });
   capa.innerHTML = `
@@ -46,6 +47,9 @@ export function crearPanelAjustes({
           <input type="text" name="palabra" placeholder="Agregar palabra" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Palabra nueva">
           <button type="submit" class="mini">Agregar</button>
         </form>
+        <div class="fila-botones">
+          <button type="button" class="mini" data-accion="subir-todo">Subir todas a la lista compartida</button>
+        </div>
         <ul data-lista="dic" class="lista"></ul>
       </section>
       <section>
@@ -186,6 +190,10 @@ export function crearPanelAjustes({
     const accion = e.target.closest('[data-accion]')?.dataset.accion;
     const enc = new TextEncoder();
     if (accion === 'cerrar') cerrar();
+    else if (accion === 'subir-todo') {
+      aviso('Subiendo…');
+      aviso(await subirTodo());
+    }
     else if (accion === 'borrar-token') { fijarToken(''); estadoToken('Token borrado de este dispositivo.'); }
     else if (accion === 'probar-token') {
       const t = obtenerToken();

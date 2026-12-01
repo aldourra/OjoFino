@@ -328,6 +328,21 @@ const panel = crearPanelAjustes({
   cambiar: cambiarAjustes,
   obtenerToken: () => token,
   obtenerCompartida: () => libroVista(),
+  subirTodo: async () => {
+    const antes = libroVista().diccionario.length;
+    cambiarLibro((p) => {
+      let q = ajustes.diccionario.reduce(pendienteAgregarPalabra, p);
+      for (const i of ajustes.ignoradas) {
+        if (i.alcance === 'siempre') q = pendienteIgnorar(q, { clave: i.clave, palabra: i.palabra, tipo: i.tipo, motivo: i.motivo });
+      }
+      return q;
+    });
+    const nuevas = libroVista().diccionario.length - antes;
+    if (!token) return `${nuevas} palabra${nuevas === 1 ? '' : 's'} nueva${nuevas === 1 ? '' : 's'} en la lista, solo en este dispositivo: configura el token de GitHub más abajo para compartirlas.`;
+    await sincronizarLibro(true);
+    if (errorSync) return 'No se pudo subir: ' + errorSync;
+    return `Listo: ${ajustes.diccionario.length} palabras revisadas, ${nuevas} nueva${nuevas === 1 ? '' : 's'} en la lista compartida.`;
+  },
   agregarCompartida: (w) => { if (w) cambiarLibro((p) => pendienteAgregarPalabra(p, w)); },
   quitarCompartida: ({ palabra, clave }) => {
     if (palabra) {
