@@ -232,7 +232,7 @@ export function crearInforme(jsPDF, autoTable, { archivo, fecha = new Date(), pa
       head: [['Pág. / línea', 'Palabra', 'Tipo', 'Motivo', 'Ignorada']],
       body: ignorados.map((h) => [
         limpiar(etiquetaUbicacion(h)), limpiar(h.palabra), limpiar(etiquetaTipo(h)), limpiar(h.motivo),
-        h.alcance === 'siempre' ? 'Siempre' : 'Solo en este documento',
+        { siempre: 'Siempre', libro: 'Compartida (libro)' }[h.alcance] || 'Solo en este documento',
       ]),
       theme: 'grid',
       styles: { font: FUENTE, fontSize: TAM_TABLA, cellPadding: PADDING, lineColor: [210, 210, 205], lineWidth: 0.2, textColor: [107, 107, 102], valign: 'top' },

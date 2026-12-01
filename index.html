@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://*.ts.net http://localhost:* http://127.0.0.1:*">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://api.github.com https://*.ts.net http://localhost:* http://127.0.0.1:*">
   <meta name="theme-color" content="#2f5d50">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -37,6 +37,10 @@
     <div id="acciones" hidden>
       <button type="button" id="ver-informe" class="boton">Ver informe</button>
       <button type="button" id="guardar-informe" class="boton secundario">Guardar informe PDF</button>
+    </div>
+    <div id="compartido" class="compartido" hidden>
+      <span id="estado-compartido"></span>
+      <button type="button" id="compartir" class="mini">Compartir con todos</button>
     </div>
     <div class="tabla">
       <table id="resultados">

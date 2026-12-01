@@ -5,6 +5,10 @@ import {
   diccionarioATexto, respaldoAJson, importar, fijarServidorLT,
 } from './ajustes.js';
 import { normalizarServidor, probarServidor } from './languagetool.js';
+import { probarToken, REPO } from './compartir.js';
+
+// Regla de lectura del PDF (no de gramática): se guarda junto a las reglas desactivadas.
+const REGLA_CAPITULAR = { id: 'capitular', nombre: 'Unir la letra capitular grande a su palabra (Ñ + uble → Ñuble)', confianza: 'alta' };
 
 const el = (tag, props = {}, ...hijos) => {
   const n = Object.assign(document.createElement(tag), props);
@@ -18,7 +22,7 @@ function fechaArchivo() {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-export function crearPanelAjustes({ obtener, cambiar, guardarArchivo, avisar }) {
+export function crearPanelAjustes({ obtener, cambiar, guardarArchivo, avisar, obtenerToken = () => '', fijarToken = () => {} }) {
   const capa = el('div', { className: 'panel', hidden: true });
   capa.innerHTML = `
     <div class="panel-barra">
@@ -54,6 +58,20 @@ export function crearPanelAjustes({ obtener, cambiar, guardarArchivo, avisar }) 
           <button type="button" class="mini" data-accion="probar-lt">Probar conexión</button>
         </form>
         <p class="ayuda" data-estado-lt></p>
+      </section>
+      <section>
+        <h3>Compartir listas por libro (opcional)</h3>
+        <p class="ayuda">Las palabras e ignoradas que agregas al revisar un PDF se guardan en una lista de ese libro
+          que ven todos los que usan OjoFino (se publica en el repositorio público ${REPO}; el PDF no se sube).
+          Leerla no requiere nada. Para subir cambios hace falta un token de GitHub con acceso solo a ese
+          repositorio y permiso "Contents: Read and write". El token se guarda solo en este dispositivo y no va en el respaldo.</p>
+        <form data-form="token" class="fila-form">
+          <input type="password" name="token" placeholder="github_pat_…" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" aria-label="Token de GitHub">
+          <button type="submit" class="mini">Guardar</button>
+          <button type="button" class="mini" data-accion="probar-token">Probar</button>
+          <button type="button" class="mini sutil" data-accion="borrar-token">Borrar</button>
+        </form>
+        <p class="ayuda" data-estado-token></p>
       </section>
       <section>
         <h3>Respaldo</h3>
@@ -96,7 +114,7 @@ export function crearPanelAjustes({ obtener, cambiar, guardarArchivo, avisar }) 
     if (document.activeElement !== campoLT) campoLT.value = aj.servidorLT || '';
 
     const desactivadas = new Set(aj.reglasDesactivadas);
-    q('[data-lista="reglas"]').replaceChildren(...REGLAS.map((r) => {
+    q('[data-lista="reglas"]').replaceChildren(...[...REGLAS, REGLA_CAPITULAR].map((r) => {
       const check = el('input', { type: 'checkbox', checked: !desactivadas.has(r.id) });
       check.addEventListener('change', () => cambiar(alternarRegla(obtener(), r.id, check.checked)));
       return el('li', {}, el('label', {}, check, ` ${r.nombre}`, r.confianza === 'posible' ? el('small', { textContent: ' (posible)' }) : ''));
@@ -111,6 +129,18 @@ export function crearPanelAjustes({ obtener, cambiar, guardarArchivo, avisar }) 
     if (nuevo === antes) { aviso(input.value.trim() ? 'Palabra no válida o ya existente.' : ''); return; }
     input.value = '';
     cambiar(nuevo);
+  });
+
+  const estadoToken = (t) => { q('[data-estado-token]').textContent = t; };
+  const textoToken = () => (obtenerToken() ? 'Hay un token guardado en este dispositivo.' : 'Sin token: solo se leen las listas compartidas.');
+  q('[data-form="token"]').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = e.target.elements.token;
+    const t = input.value.trim();
+    if (!t) { estadoToken('Pega primero el token.'); return; }
+    fijarToken(t);
+    input.value = '';
+    estadoToken('Token guardado. Pulsa "Probar" para comprobarlo.');
   });
 
   const estadoLT = (t) => { q('[data-estado-lt]').textContent = t; };
@@ -135,6 +165,18 @@ export function crearPanelAjustes({ obtener, cambiar, guardarArchivo, avisar }) 
     const accion = e.target.closest('[data-accion]')?.dataset.accion;
     const enc = new TextEncoder();
     if (accion === 'cerrar') cerrar();
+    else if (accion === 'borrar-token') { fijarToken(''); estadoToken('Token borrado de este dispositivo.'); }
+    else if (accion === 'probar-token') {
+      const t = obtenerToken();
+      if (!t) { estadoToken('No hay token guardado.'); return; }
+      estadoToken('Probando…');
+      try {
+        await probarToken(fetch, t);
+        estadoToken(`Conectado: puedes compartir listas en ${REPO}.`);
+      } catch (err) {
+        estadoToken(err instanceof TypeError ? 'No hubo conexión con GitHub.' : err.message);
+      }
+    }
     else if (accion === 'probar-lt') {
       const url = leerServidor();
       if (!url) { if (url === '') estadoLT('Escribe primero la dirección del servidor.'); return; }
@@ -173,7 +215,7 @@ export function crearPanelAjustes({ obtener, cambiar, guardarArchivo, avisar }) 
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !capa.hidden) cerrar(); });
 
   return {
-    abrir() { q('.panel-aviso').textContent = ''; estadoLT(''); dibujar(obtener()); capa.hidden = false; document.body.classList.add('sin-scroll'); },
+    abrir() { q('.panel-aviso').textContent = ''; estadoLT(''); estadoToken(textoToken()); dibujar(obtener()); capa.hidden = false; document.body.classList.add('sin-scroll'); },
     actualizar(aj) { if (!capa.hidden) dibujar(aj); },
     cerrar,
   };

@@ -4,7 +4,7 @@ Revisor de ortografía y gramática para PDF en español de Chile.
 Funciona en local (iPad/Mac), sin IA y sin enviar documentos a la nube.
 Entrega un informe en PDF con la página, la palabra y el motivo de cada error, sin corregir el original.
 
-Estado: **versión 1.1** — las 6 fases del plan están completas, más ubicación de hallazgos y etiqueta de motor. Funciona sin internet y se instala en el iPad.
+Estado: **versión 1.2** — las 6 fases del plan están completas, más ubicación de hallazgos, etiqueta de motor, listas compartidas por libro y letras capitulares. Funciona sin internet y se instala en el iPad.
 
 - Publicada en <https://aldourra.github.io/OjoFino/>
 - Publicar cambios: `docs/publicar.md`
@@ -40,6 +40,8 @@ npm run sw              # actualiza la lista de archivos del modo sin conexión 
 | `src/grammar.js` | Reglas de gramática locales |
 | `src/report.js` | Informe PDF (jsPDF + AutoTable) |
 | `src/viewer.js` | Visor del informe dentro de la app y guardado/compartir |
+| `src/compartir.js` | Listas compartidas por libro (GitHub) |
+| `listas/` | Listas compartidas publicadas (las escribe la app) |
 | `src/ubicar.js` | "Ver en el PDF": página original con la palabra resaltada |
 | `src/ajustes.js` | Diccionario personal, ignoradas, reglas, respaldo (sin DOM) |
 | `src/panel.js` | Panel "Mis ajustes" |
@@ -68,6 +70,23 @@ npm run sw              # actualiza la lista de archivos del modo sin conexión 
 - **Ver en el PDF**: abre el documento original en esa página con la palabra resaltada,
   con ◀ ▶ (o flechas del teclado) para saltar al hallazgo anterior o siguiente.
 - **Copiar fragmento**: copia la frase alrededor para pegarla en el buscador de tu visor de PDF.
+
+## Listas compartidas por libro (v1.2)
+
+- Las palabras agregadas al diccionario y las alarmas ignoradas mientras revisas un PDF quedan en la
+  **lista de ese libro** (`listas/<huella>.json`), que ven todos los que abren el mismo PDF en OjoFino.
+  El libro se reconoce por su huella SHA-256, aunque cambie el nombre del archivo. El PDF nunca se sube.
+- La lista se actualiza sola cada minuto. **Compartir con todos** sube los cambios al instante.
+- Para subir hace falta un token de GitHub (solo en los dispositivos de quien comparte), en
+  **Mis ajustes → Compartir listas por libro**. Créalo en GitHub → Settings → Developer settings →
+  Fine-grained tokens: acceso solo al repositorio `OjoFino`, permiso **Contents: Read and write**.
+- Cada subida es un commit en `master` que vuelve a publicar el sitio: los demás lo ven en 1 a 2 minutos.
+- El repositorio es público: las palabras de cada lista se pueden ver; el libro no.
+
+## Letras capitulares (v1.2)
+
+Una letra mayúscula suelta mucho más alta que el texto (capitular de inicio de capítulo) se une a la
+palabra que tiene a su derecha: "Ñ" + "uble" → "Ñuble". Se puede apagar en Mis ajustes → Reglas.
 
 ## Motor que detectó cada hallazgo (v1.1)
 

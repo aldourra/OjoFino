@@ -29,7 +29,7 @@ const mismaClave = (a, b) => a.toLowerCase() === b.toLowerCase();
  * acepta "Kubernetes" y "KUBERNETES"). Una entrada con mayúsculas ("iPad") solo se
  * acepta tal cual o toda en mayúsculas.
  */
-function aceptaPalabra(entrada, palabra) {
+export function aceptaPalabra(entrada, palabra) {
   if (entrada === palabra) return true;
   if (entrada !== entrada.toLowerCase()) return palabra === entrada.toUpperCase();
   return palabra.toLowerCase() === entrada;
@@ -49,15 +49,19 @@ export function buscarIgnorada(aj, h, docId) {
  * Separa los hallazgos en activos e ignorados según los ajustes.
  * Los que están en el diccionario o pertenecen a reglas desactivadas se omiten sin listarse.
  */
-export function filtrar(aj, hallazgos, docId) {
+export function filtrar(aj, hallazgos, docId, libro = null) {
+  // libro: lista compartida de este documento ({ diccionario, ignoradas }), opcional.
   const desactivadas = new Set(aj.reglasDesactivadas);
   const activos = [];
   const ignorados = [];
   for (const h of hallazgos) {
     if (h.tipo === 'ortografía' && enDiccionario(aj, h.palabra)) continue;
+    if (h.tipo === 'ortografía' && libro && libro.diccionario.some((e) => aceptaPalabra(e, h.palabra))) continue;
     if (h.regla && desactivadas.has(h.regla)) continue;
     const ig = buscarIgnorada(aj, h, docId);
+    const clave = claveHallazgo(h);
     if (ig) ignorados.push({ ...h, alcance: ig.alcance });
+    else if (libro && libro.ignoradas.some((i) => mismaClave(i.clave, clave))) ignorados.push({ ...h, alcance: 'libro' });
     else activos.push(h);
   }
   return { activos, ignorados };

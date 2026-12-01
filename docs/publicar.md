@@ -24,7 +24,10 @@ nunca salen del dispositivo.
 
 ## Cada vez que haya cambios
 
+La app sube las listas compartidas (`listas/`) directo a GitHub, así que primero trae esos commits:
+
 ```sh
+git pull --rebase
 npm run sw        # si cambiaste archivos de la app: actualiza la lista del modo sin conexión
 npm test
 git add -A && git commit -m "…"

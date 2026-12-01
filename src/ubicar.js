@@ -47,6 +47,7 @@ export function crearVisorOriginal(pdfjsLib) {
   let indice = 0;
   let zoom = 1;
   let generacion = 0;
+  let opcionesTexto = {};
 
   async function dibujar() {
     const gen = ++generacion;
@@ -60,7 +61,7 @@ export function crearVisorOriginal(pdfjsLib) {
     const page = await doc.getPage(h.pagina);
     const content = await page.getTextContent();
     if (gen !== generacion) return;
-    const { texto, segmentos } = textoYSegmentos(content);
+    const { texto, segmentos } = textoYSegmentos(content, opcionesTexto);
     const { origen } = normalizarConMapa(texto);
     const { desde, hasta } = tramoOriginal(origen, h.inicio, h.fin);
     const rects = rectangulosDe(segmentos, desde, hasta, medirTexto);
@@ -141,7 +142,8 @@ export function crearVisorOriginal(pdfjsLib) {
      * @param hallazgos lista para saltar entre ellos
      * @param i       hallazgo a mostrar primero
      */
-    async abrir(bytes, hallazgos, i) {
+    async abrir(bytes, hallazgos, i, opciones = {}) {
+      opcionesTexto = opciones;
       if (bytes !== bytesActuales || !doc) {
         if (doc) await doc.destroy();
         // pdf.js transfiere el búfer al worker: se le pasa una copia.
